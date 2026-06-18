@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="PetBox app icon option 04D Curious Dot">
+  <rect width="128" height="128" rx="30" fill="#100B10"/>
+  <path d="M31 45 48 23l12 22h8l12-22 17 22v35c0 21-13 34-33 34S31 101 31 80V45Z" fill="#050405"/>
+  <circle cx="52" cy="70" r="8" fill="#FFD35B"/>
+  <circle cx="76" cy="70" r="8" fill="#FFD35B"/>
+  <circle cx="50" cy="68" r="2.6" fill="#12090B" opacity=".3"/>
+  <circle cx="74" cy="68" r="2.6" fill="#12090B" opacity=".3"/>
+  <path d="M61 82c2 2 4 2 6 0" fill="none" stroke="#8A4A19" stroke-width="2.2" stroke-linecap="round" opacity=".45"/>
+  <path d="m97 27 3 8 8 3-8 3-3 8-3-8-8-3 8-3 3-8Z" fill="#8FE4C8"/>
+  <circle cx="29" cy="31" r="3" fill="#FFD35B"/>
+</svg>

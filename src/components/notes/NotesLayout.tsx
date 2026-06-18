@@ -1,0 +1,95 @@
+import type { Note, NoteFilter } from "../../modules/notes/noteTypes";
+import type { SearchResult } from "../../modules/search/searchTypes";
+import { Button } from "../ui/Button";
+import { Icon } from "../ui/Icon";
+import { Kbd } from "../ui/Kbd";
+import { NoteDetail } from "./NoteDetail";
+import { NotesList } from "./NotesList";
+import { NotesSidebar } from "./NotesSidebar";
+import appIconUrl from "../../assets/petbox-app-icon.svg";
+
+type NotesLayoutProps = {
+  filter: NoteFilter;
+  query: string;
+  notes: Note[];
+  selectedNote: Note | null;
+  searchResults: SearchResult[] | null;
+  counts: Record<NoteFilter, number>;
+  listTitle: string;
+  listSubtitle: string;
+  onFilterChange: (filter: NoteFilter) => void;
+  onQueryChange: (query: string) => void;
+  onOpenCapture: () => void;
+  onOpenSearch: () => void;
+  onSelectNote: (note: Note) => void;
+  onToggleFavorite: (note: Note) => void;
+  onCopy: (note: Note) => void;
+  onDelete: (note: Note) => void;
+  onRestore: (note: Note) => void;
+};
+
+export function NotesLayout(props: NotesLayoutProps) {
+  return (
+    <section className="mac-window">
+      <div className="titlebar" aria-label="窗口栏" data-tauri-drag-region>
+        <div className="titlebar-drag-spacer" aria-hidden="true" data-tauri-drag-region />
+        <div className="titlebar-center">黑猫纸条箱 · 本地纸条后台</div>
+        <div className="sync-copy">本地数据库 · 可导出 Markdown</div>
+      </div>
+
+      <div className="app-frame">
+        <header className="topbar">
+          <div className="brand-lockup">
+            <img className="brand-icon" src={appIconUrl} alt="" aria-hidden="true" />
+            <div className="brand-title">
+              <strong>黑猫纸条箱</strong>
+              <span>喂得进，存得稳，找得到</span>
+            </div>
+          </div>
+
+          <label className="searchbar" htmlFor="globalSearch">
+            <Icon name="search" />
+            <input
+              id="globalSearch"
+              type="search"
+              placeholder="想找哪张纸条？猫猫帮你看看～"
+              autoComplete="off"
+              value={props.query}
+              onChange={(event) => props.onQueryChange(event.target.value)}
+              onFocus={props.onOpenSearch}
+            />
+            <Kbd>⌘⇧K</Kbd>
+          </label>
+
+          <div className="top-actions">
+            <Button variant="primary" onClick={props.onOpenCapture} icon={<Icon name="plus" />}>新纸条</Button>
+          </div>
+        </header>
+
+        <div className="workspace">
+          <NotesSidebar activeFilter={props.filter} counts={props.counts} onChange={props.onFilterChange} />
+          <NotesList
+            title={props.listTitle}
+            subtitle={props.listSubtitle}
+            notes={props.notes}
+            selectedId={props.selectedNote?.id ?? null}
+            searchResults={props.searchResults}
+            onSelect={props.onSelectNote}
+          />
+          <NoteDetail
+            note={props.selectedNote}
+            onToggleFavorite={props.onToggleFavorite}
+            onCopy={props.onCopy}
+            onDelete={props.onDelete}
+            onRestore={props.onRestore}
+          />
+        </div>
+
+        <div className="workspace-footer" aria-label="快捷键说明">
+          <span><Kbd>⌘⇧I</Kbd> 喂猫猫</span>
+          <span><Kbd>⌘⇧K</Kbd> 问猫猫</span>
+        </div>
+      </div>
+    </section>
+  );
+}

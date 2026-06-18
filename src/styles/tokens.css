@@ -1,0 +1,37 @@
+:root {
+  --bg: #fffaf1;
+  --surface: #ffffff;
+  --surface-warm: #f8f3e8;
+  --surface-soft: #f3eadb;
+  --fg: #15120f;
+  --fg-2: #2a241d;
+  --muted: #776f63;
+  --meta: #9d9587;
+  --border: #e8ddcb;
+  --border-soft: #f0e6d7;
+  --accent: #0f8b78;
+  --accent-on: #ffffff;
+  --warn: #f3b23b;
+  --danger: #c74634;
+  --danger-soft: #fff0ed;
+  --shadow: rgba(55, 42, 25, 0.12);
+  --font-body: Inter, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
+  --font-mono: "SF Mono", ui-monospace, Menlo, Consolas, monospace;
+  --text-xs: 12px;
+  --text-sm: 13px;
+  --text-base: 16px;
+  --text-lg: 18px;
+  --text-xl: 20px;
+  --radius-sm: 8px;
+  --radius-md: 8px;
+  --radius-lg: 14px;
+  --radius-pill: 999px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --focus-ring: 0 0 0 3px rgba(15, 139, 120, 0.18);
+}

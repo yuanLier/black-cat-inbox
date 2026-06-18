@@ -1,0 +1,22 @@
+node_modules
+dist
+coverage
+src-tauri/target
+src-tauri/gen
+*.log
+.DS_Store
+.env
+.env.*
+!.env.example
+*.db
+*.sqlite
+*.sqlite3
+
+# Harness
+AGENTS.md
+harness/
+
+# Agent & tooling
+.agents/
+.claude/
+skills-lock.json
