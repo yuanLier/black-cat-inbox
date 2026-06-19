@@ -44,7 +44,10 @@ struct ScoredNote {
     recency_score: f64,
 }
 
-pub fn search_notes(conn: &Connection, input: SearchNotesInput) -> Result<Vec<SearchResult>, String> {
+pub fn search_notes(
+    conn: &Connection,
+    input: SearchNotesInput,
+) -> Result<Vec<SearchResult>, String> {
     let query = input.query.trim();
     let limit = input.limit.unwrap_or(30).clamp(1, 100);
     if query.is_empty() {
@@ -92,7 +95,11 @@ fn seed_notes(
     query: &str,
     include_deleted: bool,
 ) -> Result<HashMap<String, ScoredNote>, String> {
-    let deleted_clause = if include_deleted { "1 = 1" } else { "is_deleted = 0" };
+    let deleted_clause = if include_deleted {
+        "1 = 1"
+    } else {
+        "is_deleted = 0"
+    };
     let mut stmt = conn
         .prepare(&format!(
             "SELECT * FROM notes WHERE {} ORDER BY created_at DESC LIMIT 500",
@@ -109,7 +116,11 @@ fn seed_notes(
     for note in rows {
         let note = note.map_err(|error| error.to_string())?;
         let text_lower = note.raw_text.to_lowercase();
-        let like_score = if text_lower.contains(&query_lower) { 1.0 } else { 0.0 };
+        let like_score = if text_lower.contains(&query_lower) {
+            1.0
+        } else {
+            0.0
+        };
         let similarity_score = simple_similarity(query, &note.raw_text);
         let recency_score = recency_score(&note.created_at);
 
@@ -137,7 +148,11 @@ fn add_fts_scores(
     scored: &mut HashMap<String, ScoredNote>,
 ) -> Result<(), String> {
     let escaped = format!("\"{}\"", query.replace('"', "\"\""));
-    let deleted_clause = if include_deleted { "1 = 1" } else { "n.is_deleted = 0" };
+    let deleted_clause = if include_deleted {
+        "1 = 1"
+    } else {
+        "n.is_deleted = 0"
+    };
     let sql = format!(
         "SELECT n.*, bm25(notes_fts) AS rank
          FROM notes_fts
@@ -180,15 +195,26 @@ fn add_fts_scores(
     Ok(())
 }
 
-fn recent_notes(conn: &Connection, limit: usize, include_deleted: bool) -> Result<Vec<SearchResult>, String> {
-    let deleted_clause = if include_deleted { "1 = 1" } else { "is_deleted = 0" };
+fn recent_notes(
+    conn: &Connection,
+    limit: usize,
+    include_deleted: bool,
+) -> Result<Vec<SearchResult>, String> {
+    let deleted_clause = if include_deleted {
+        "1 = 1"
+    } else {
+        "is_deleted = 0"
+    };
     let sql = format!(
         "SELECT * FROM notes WHERE {} ORDER BY created_at DESC LIMIT ?1",
         deleted_clause
     );
     let mut stmt = conn.prepare(&sql).map_err(|error| error.to_string())?;
     let notes = stmt
-        .query_map(params![limit as i64], super::note_repository::map_note_for_search)
+        .query_map(
+            params![limit as i64],
+            super::note_repository::map_note_for_search,
+        )
         .map_err(|error| error.to_string())?
         .collect::<Result<Vec<_>, _>>()
         .map_err(|error| error.to_string())?;
@@ -213,7 +239,10 @@ fn choose_reason(item: &ScoredNote, include_deleted: bool) -> MatchReason {
         return MatchReason::Trash;
     }
 
-    if item.like_score >= item.fts_score && item.like_score >= item.similarity_score && item.like_score > 0.0 {
+    if item.like_score >= item.fts_score
+        && item.like_score >= item.similarity_score
+        && item.like_score > 0.0
+    {
         MatchReason::RawTextHit
     } else if item.fts_score >= item.similarity_score && item.fts_score > 0.0 {
         MatchReason::FtsHit
@@ -225,7 +254,10 @@ fn choose_reason(item: &ScoredNote, include_deleted: bool) -> MatchReason {
 }
 
 fn simple_similarity(query: &str, text: &str) -> f64 {
-    let query_chars = query.chars().filter(|c| !c.is_whitespace()).collect::<Vec<_>>();
+    let query_chars = query
+        .chars()
+        .filter(|c| !c.is_whitespace())
+        .collect::<Vec<_>>();
     if query_chars.is_empty() {
         return 0.0;
     }
@@ -257,7 +289,11 @@ fn make_snippet(text: &str, query: &str) -> String {
     let query_lower = query.to_lowercase();
     let start_byte = lower.find(&query_lower).unwrap_or(0);
     let start_char = text[..start_byte].chars().count().saturating_sub(24);
-    let snippet = text.chars().skip(start_char).take(max_len).collect::<String>();
+    let snippet = text
+        .chars()
+        .skip(start_char)
+        .take(max_len)
+        .collect::<String>();
     if start_char > 0 {
         format!("...{}", snippet)
     } else {
@@ -278,4 +314,235 @@ fn record_search_event(conn: &Connection, query: &str, result_count: usize) -> R
 
 fn round_score(score: f64) -> f64 {
     (score * 1000.0).round() / 1000.0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::core::note_repository::{create_note, CreateNoteInput};
+    use rusqlite::Connection;
+
+    fn setup() -> Connection {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(include_str!("../db/migrations/001_init.sql"))
+            .unwrap();
+        conn
+    }
+
+    fn seed(conn: &mut Connection, lines: &[&str]) {
+        for text in lines {
+            create_note(
+                conn,
+                CreateNoteInput {
+                    raw_text: text.to_string(),
+                    source: None,
+                },
+            )
+            .unwrap();
+        }
+    }
+
+    #[test]
+    fn empty_query_returns_recent() {
+        let mut conn = setup();
+        seed(&mut conn, &["第一张纸条", "第二张纸条"]);
+        let results = search_notes(
+            &conn,
+            SearchNotesInput {
+                query: "".to_string(),
+                limit: None,
+                include_deleted: None,
+            },
+        )
+        .unwrap();
+        assert!(!results.is_empty());
+    }
+
+    #[test]
+    fn exact_match_scores_high() {
+        let mut conn = setup();
+        seed(&mut conn, &["今天去了星巴克喝咖啡", "完全没有关系的纸条"]);
+        let results = search_notes(
+            &conn,
+            SearchNotesInput {
+                query: "星巴克".to_string(),
+                limit: None,
+                include_deleted: None,
+            },
+        )
+        .unwrap();
+        assert!(!results.is_empty());
+        let top = &results[0];
+        assert!(top.note.raw_text.contains("星巴克"));
+    }
+
+    #[test]
+    fn no_match_returns_empty() {
+        let mut conn = setup();
+        seed(&mut conn, &["一条普通纸条"]);
+        let results = search_notes(
+            &conn,
+            SearchNotesInput {
+                query: "zzzzzzzzzzz_no_match".to_string(),
+                limit: None,
+                include_deleted: None,
+            },
+        )
+        .unwrap();
+        assert!(results.is_empty());
+    }
+
+    #[test]
+    fn deleted_notes_excluded_by_default() {
+        let mut conn = setup();
+        seed(&mut conn, &["可见纸条"]);
+        let note = create_note(
+            &mut conn,
+            CreateNoteInput {
+                raw_text: "被删除的纸条".to_string(),
+                source: None,
+            },
+        )
+        .unwrap();
+        crate::core::note_repository::delete_note(&conn, &note.id).unwrap();
+
+        let results = search_notes(
+            &conn,
+            SearchNotesInput {
+                query: "纸条".to_string(),
+                limit: None,
+                include_deleted: None,
+            },
+        )
+        .unwrap();
+        assert_eq!(results.len(), 1);
+        assert!(!results[0].note.is_deleted);
+    }
+
+    #[test]
+    fn include_deleted_shows_trash() {
+        let mut conn = setup();
+        seed(&mut conn, &["可见纸条"]);
+        let note = create_note(
+            &mut conn,
+            CreateNoteInput {
+                raw_text: "回收站里的纸条".to_string(),
+                source: None,
+            },
+        )
+        .unwrap();
+        crate::core::note_repository::delete_note(&conn, &note.id).unwrap();
+
+        let results = search_notes(
+            &conn,
+            SearchNotesInput {
+                query: "纸条".to_string(),
+                limit: None,
+                include_deleted: Some(true),
+            },
+        )
+        .unwrap();
+        assert_eq!(results.len(), 2);
+    }
+
+    #[test]
+    fn similarity_score_fills_gaps() {
+        let mut conn = setup();
+        seed(&mut conn, &["项目管理实战经验分享"]);
+        let results = search_notes(
+            &conn,
+            SearchNotesInput {
+                query: "项目经验".to_string(),
+                limit: None,
+                include_deleted: None,
+            },
+        )
+        .unwrap();
+        assert_eq!(results.len(), 1);
+    }
+
+    #[test]
+    fn results_sorted_by_score_desc() {
+        let mut conn = setup();
+        seed(
+            &mut conn,
+            &["咖啡店", "星巴克咖啡店推荐", "今天喝了一杯好咖啡"],
+        );
+        let results = search_notes(
+            &conn,
+            SearchNotesInput {
+                query: "咖啡".to_string(),
+                limit: None,
+                include_deleted: None,
+            },
+        )
+        .unwrap();
+        for i in 1..results.len() {
+            assert!(results[i - 1].score >= results[i].score);
+        }
+    }
+
+    #[test]
+    fn search_respects_limit() {
+        let mut conn = setup();
+        seed(&mut conn, &["咖啡豆", "咖啡杯", "咖啡店"]);
+        let results = search_notes(
+            &conn,
+            SearchNotesInput {
+                query: "咖啡".to_string(),
+                limit: Some(2),
+                include_deleted: None,
+            },
+        )
+        .unwrap();
+
+        assert_eq!(results.len(), 2);
+    }
+
+    #[test]
+    fn quoted_query_does_not_break_search() {
+        let mut conn = setup();
+        seed(&mut conn, &["他说「今天喝咖啡」"]);
+        let results = search_notes(
+            &conn,
+            SearchNotesInput {
+                query: "「今天喝咖啡」".to_string(),
+                limit: None,
+                include_deleted: None,
+            },
+        )
+        .unwrap();
+
+        assert_eq!(results.len(), 1);
+        assert!(results[0].snippet.contains("今天喝咖啡"));
+    }
+
+    #[test]
+    fn records_each_search_event() {
+        let mut conn = setup();
+        seed(&mut conn, &["一张可搜索的纸条"]);
+        search_notes(
+            &conn,
+            SearchNotesInput {
+                query: "纸条".to_string(),
+                limit: None,
+                include_deleted: None,
+            },
+        )
+        .unwrap();
+        search_notes(
+            &conn,
+            SearchNotesInput {
+                query: "".to_string(),
+                limit: None,
+                include_deleted: None,
+            },
+        )
+        .unwrap();
+
+        let event_count: i64 = conn
+            .query_row("SELECT COUNT(*) FROM search_events", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(event_count, 2);
+    }
 }

@@ -117,7 +117,14 @@ pub fn create_note(conn: &mut Connection, input: CreateNoteInput) -> Result<Note
     tx.execute(
         "INSERT INTO notes (id, created_at, updated_at, raw_text, source, digest_status)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-        params![id, now, now, raw_text, source.as_str(), digest_status.as_str()],
+        params![
+            id,
+            now,
+            now,
+            raw_text,
+            source.as_str(),
+            digest_status.as_str()
+        ],
     )
     .map_err(|error| error.to_string())?;
 
@@ -133,7 +140,12 @@ pub fn list_notes(conn: &Connection, input: ListNotesInput) -> Result<Vec<Note>,
     let offset = input.offset.unwrap_or(0).max(0);
 
     let now = Utc::now();
-    let today = now.date_naive().and_hms_opt(0, 0, 0).unwrap().and_utc().to_rfc3339();
+    let today = now
+        .date_naive()
+        .and_hms_opt(0, 0, 0)
+        .unwrap()
+        .and_utc()
+        .to_rfc3339();
     let week = (now - Duration::days(7)).to_rfc3339();
 
     let (where_sql, cutoff) = match filter {
@@ -250,4 +262,197 @@ fn map_note(row: &Row<'_>) -> rusqlite::Result<Note> {
 
 pub(crate) fn map_note_for_search(row: &Row<'_>) -> rusqlite::Result<Note> {
     map_note(row)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rusqlite::Connection;
+
+    fn setup() -> Connection {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(include_str!("../db/migrations/001_init.sql"))
+            .unwrap();
+        conn
+    }
+
+    fn create_one(conn: &mut Connection, raw_text: &str) -> Note {
+        create_note(
+            conn,
+            CreateNoteInput {
+                raw_text: raw_text.to_string(),
+                source: None,
+            },
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn create_and_read_note() {
+        let mut conn = setup();
+        let note = create_one(&mut conn, "今天发现了一家很棒的咖啡馆");
+        assert_eq!(note.raw_text, "今天发现了一家很棒的咖啡馆");
+        assert!(!note.is_favorite);
+        assert!(!note.is_deleted);
+    }
+
+    #[test]
+    fn create_trims_text_and_preserves_source() {
+        let mut conn = setup();
+        let note = create_note(
+            &mut conn,
+            CreateNoteInput {
+                raw_text: "  从纸条箱后台创建  ".to_string(),
+                source: Some(NoteSource::BackendNewNote),
+            },
+        )
+        .unwrap();
+
+        assert_eq!(note.raw_text, "从纸条箱后台创建");
+        assert!(matches!(note.source, NoteSource::BackendNewNote));
+    }
+
+    #[test]
+    fn create_empty_text_is_rejected() {
+        let mut conn = setup();
+        let result = create_note(
+            &mut conn,
+            CreateNoteInput {
+                raw_text: "   ".to_string(),
+                source: None,
+            },
+        );
+        assert!(result.is_err());
+    }
+
+    #[test]
+    fn list_with_filters() {
+        let mut conn = setup();
+        create_one(&mut conn, "第一张纸条");
+        create_one(&mut conn, "第二张纸条");
+
+        let all = list_notes(
+            &conn,
+            ListNotesInput {
+                filter: Some(NoteFilter::All),
+                limit: None,
+                offset: None,
+            },
+        )
+        .unwrap();
+        assert_eq!(all.len(), 2);
+
+        let today = list_notes(
+            &conn,
+            ListNotesInput {
+                filter: Some(NoteFilter::Today),
+                limit: None,
+                offset: None,
+            },
+        )
+        .unwrap();
+        assert_eq!(today.len(), 2);
+    }
+
+    #[test]
+    fn toggle_favorite_works() {
+        let mut conn = setup();
+        let note = create_one(&mut conn, "重要的事情");
+        assert!(!note.is_favorite);
+
+        let toggled = toggle_favorite(&conn, &note.id).unwrap();
+        assert!(toggled.is_favorite);
+
+        let toggled_again = toggle_favorite(&conn, &note.id).unwrap();
+        assert!(!toggled_again.is_favorite);
+    }
+
+    #[test]
+    fn soft_delete_and_restore() {
+        let mut conn = setup();
+        let note = create_one(&mut conn, "可以删除的纸条");
+        assert!(!note.is_deleted);
+
+        delete_note(&conn, &note.id).unwrap();
+        let trashed: Vec<Note> = list_notes(
+            &conn,
+            ListNotesInput {
+                filter: Some(NoteFilter::Trash),
+                limit: None,
+                offset: None,
+            },
+        )
+        .unwrap();
+        assert_eq!(trashed.len(), 1);
+        assert!(trashed[0].is_deleted);
+
+        restore_note(&conn, &note.id).unwrap();
+        let restored = get_note(&conn, &note.id).unwrap();
+        assert!(!restored.is_deleted);
+    }
+
+    #[test]
+    fn get_nonexistent_returns_error() {
+        let conn = setup();
+        let result = get_note(&conn, "nonexistent-id");
+        assert!(result.is_err());
+    }
+
+    #[test]
+    fn mutations_on_nonexistent_note_return_errors() {
+        let conn = setup();
+        assert!(toggle_favorite(&conn, "missing").is_err());
+        assert!(delete_note(&conn, "missing").is_err());
+        assert!(restore_note(&conn, "missing").is_err());
+    }
+
+    #[test]
+    fn list_respects_limit_and_offset() {
+        let mut conn = setup();
+        create_one(&mut conn, "第一张");
+        create_one(&mut conn, "第二张");
+        create_one(&mut conn, "第三张");
+
+        let first_page = list_notes(
+            &conn,
+            ListNotesInput {
+                filter: None,
+                limit: Some(2),
+                offset: Some(0),
+            },
+        )
+        .unwrap();
+        let second_page = list_notes(
+            &conn,
+            ListNotesInput {
+                filter: None,
+                limit: Some(2),
+                offset: Some(2),
+            },
+        )
+        .unwrap();
+
+        assert_eq!(first_page.len(), 2);
+        assert_eq!(second_page.len(), 1);
+        assert!(!first_page.iter().any(|note| note.id == second_page[0].id));
+    }
+
+    #[test]
+    fn favorite_filter_excludes_deleted() {
+        let mut conn = setup();
+        let note = create_one(&mut conn, "收藏并删除");
+        toggle_favorite(&conn, &note.id).unwrap();
+        delete_note(&conn, &note.id).unwrap();
+
+        let favorites = list_notes(
+            &conn,
+            ListNotesInput {
+                filter: Some(NoteFilter::Favorite),
+                limit: None,
+                offset: None,
+            },
+        )
+        .unwrap();
+        assert!(favorites.is_empty());
+    }
 }

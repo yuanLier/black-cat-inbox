@@ -1,0 +1,153 @@
+import { describe, it, expect, vi } from "vitest";
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { SearchOverlay } from "./SearchOverlay";
+import type { SearchResult } from "../../modules/search/searchTypes";
+
+const mkResult = (overrides: Partial<SearchResult> = {}): SearchResult => ({
+  note: {
+    id: "test-1",
+    createdAt: "2026-06-19T10:00:00+08:00",
+    updatedAt: "2026-06-19T10:00:00+08:00",
+    rawText: "测试纸条内容",
+    source: "quick_capture",
+    isFavorite: false,
+    isDeleted: false,
+    digestStatus: "undigested",
+    ...overrides.note,
+  },
+  score: 0.9,
+  matchReason: "原文命中",
+  snippet: "测试纸条内容",
+  ...overrides,
+});
+
+describe("SearchOverlay", () => {
+  it("renders input when open", () => {
+    render(
+      <SearchOverlay
+        open
+        initialQuery=""
+        results={[]}
+        onClose={vi.fn()}
+        onQueryChange={vi.fn()}
+        onOpenResult={vi.fn()}
+      />,
+    );
+    expect(screen.getByPlaceholderText("想找哪张纸条？猫猫帮你看看～")).toBeDefined();
+  });
+
+  it("closes on Escape", async () => {
+    const onClose = vi.fn();
+    render(
+      <SearchOverlay
+        open
+        initialQuery=""
+        results={[]}
+        onClose={onClose}
+        onQueryChange={vi.fn()}
+        onOpenResult={vi.fn()}
+      />,
+    );
+
+    const input = screen.getByPlaceholderText("想找哪张纸条？猫猫帮你看看～");
+    await userEvent.type(input, "{Escape}");
+
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  it("calls onQueryChange after debounce", async () => {
+    const onQueryChange = vi.fn();
+    render(
+      <SearchOverlay
+        open
+        initialQuery=""
+        results={[]}
+        onClose={vi.fn()}
+        onQueryChange={onQueryChange}
+        onOpenResult={vi.fn()}
+      />,
+    );
+
+    const input = screen.getByPlaceholderText("想找哪张纸条？猫猫帮你看看～");
+    await userEvent.type(input, "测试");
+
+    await waitFor(
+      () => {
+        expect(onQueryChange).toHaveBeenCalledWith("测试");
+      },
+      { timeout: 500 },
+    );
+  });
+
+  it("renders search results", () => {
+    const results = [mkResult({ snippet: "匹配的纸条" })];
+    render(
+      <SearchOverlay
+        open
+        initialQuery="纸条"
+        results={results}
+        onClose={vi.fn()}
+        onQueryChange={vi.fn()}
+        onOpenResult={vi.fn()}
+      />,
+    );
+    expect(screen.getByText("匹配的纸条")).toBeDefined();
+  });
+
+  it("shows empty state when no results for query", () => {
+    render(
+      <SearchOverlay
+        open
+        initialQuery="找不到的线索"
+        results={[]}
+        onClose={vi.fn()}
+        onQueryChange={vi.fn()}
+        onOpenResult={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText("没找到特别像的纸条。")).toBeInTheDocument();
+  });
+
+  it("opens result on Enter", async () => {
+    const onOpenResult = vi.fn();
+    const result = mkResult({ snippet: "目标纸条" });
+    render(
+      <SearchOverlay
+        open
+        initialQuery="目标"
+        results={[result]}
+        onClose={vi.fn()}
+        onQueryChange={vi.fn()}
+        onOpenResult={onOpenResult}
+      />,
+    );
+
+    const input = screen.getByPlaceholderText("想找哪张纸条？猫猫帮你看看～");
+    await userEvent.type(input, "{Enter}");
+
+    expect(onOpenResult).toHaveBeenCalledWith(result);
+  });
+
+  it("navigates results with arrow keys", async () => {
+    const r1 = mkResult({ note: { ...mkResult().note, id: "note-1" }, snippet: "第一" });
+    const r2 = mkResult({ note: { ...mkResult().note, id: "note-2" }, snippet: "第二" });
+    render(
+      <SearchOverlay
+        open
+        initialQuery="纸条"
+        results={[r1, r2]}
+        onClose={vi.fn()}
+        onQueryChange={vi.fn()}
+        onOpenResult={vi.fn()}
+      />,
+    );
+
+    const input = screen.getByPlaceholderText("想找哪张纸条？猫猫帮你看看～");
+    await userEvent.type(input, "{ArrowDown}");
+
+    const secondResult = screen.getByText("第二").closest("button");
+    expect(secondResult).toHaveClass("is-selected");
+  });
+});

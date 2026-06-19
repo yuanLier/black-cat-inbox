@@ -12,7 +12,7 @@ src-tauri/gen
 *.sqlite
 *.sqlite3
 
-# Harness
+# Harness (development tracking — not for public repo)
 AGENTS.md
 harness/
 
