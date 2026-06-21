@@ -39,6 +39,9 @@ pub fn run() {
         .setup(|app| {
             let state = AppState::new(app.handle())?;
             app.manage(state);
+            if let Err(error) = tray::setup_app_menu(app.handle()) {
+                eprintln!("failed to setup app menu: {error}");
+            }
             if let Err(error) = commands::window_commands::configure_pet_window(app.handle()) {
                 eprintln!("failed to configure pet window: {error}");
             }
@@ -92,6 +95,7 @@ pub fn run() {
             commands::note_commands::toggle_favorite,
             commands::note_commands::delete_note,
             commands::note_commands::restore_note,
+            commands::note_commands::purge_trash,            commands::note_commands::purge_trash,
             commands::search_commands::search_notes,
             commands::settings_commands::get_settings,
             commands::settings_commands::update_settings,

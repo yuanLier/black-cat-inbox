@@ -17,7 +17,7 @@ export function NoteCard({ note, selected, matchReason, onSelect }: NoteCardProp
         <span>{formatDateTime(note.createdAt)}</span>
         <span className="reason">
           {matchReason ?? (note.isDeleted ? "回收站" : "最近记录")}
-          {note.isFavorite ? <span className="favorite">★</span> : null}
+          {note.isFavorite ? <span className="favorite" aria-label="已收藏">♥</span> : null}
         </span>
       </div>
     </button>

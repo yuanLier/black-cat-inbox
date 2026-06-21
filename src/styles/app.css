@@ -592,6 +592,43 @@ h1, h2, h3, h4, p {
   font-size: var(--text-xl);
 }
 
+.confirm-dialog {
+  width: min(420px, calc(100vw - 48px));
+  border: 1px solid #e0ccb0;
+  border-radius: 20px;
+  background: #fff8ea;
+  padding: var(--space-5);
+}
+
+.confirm-dialog h2 {
+  font-size: var(--text-xl);
+}
+
+.confirm-dialog p {
+  margin-top: var(--space-3);
+  color: var(--muted);
+  line-height: 1.6;
+}
+
+.confirm-dialog blockquote {
+  margin-top: var(--space-4);
+  max-height: 120px;
+  overflow: auto;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--fg);
+  padding: var(--space-3);
+  white-space: pre-wrap;
+}
+
+.confirm-actions {
+  margin-top: var(--space-4);
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-3);
+}
+
 .new-note textarea {
   margin-top: var(--space-4);
   width: 100%;

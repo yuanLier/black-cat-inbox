@@ -5,7 +5,7 @@ const tauriInvoke = vi.hoisted(() => vi.fn());
 vi.mock("@tauri-apps/api/core", () => ({ invoke: tauriInvoke }));
 
 import { exitApp, hidePetAction, markPetActionReady, showMainWindow, showPetAction } from "../app/windowApi";
-import { createNote, deleteNote, listNotes, restoreNote, toggleFavorite } from "../notes/noteApi";
+import { createNote, deleteNote, listNotes, purgeTrash, restoreNote, toggleFavorite } from "../notes/noteApi";
 import { searchNotes } from "../search/searchApi";
 
 describe("Tauri API contracts", () => {
@@ -21,6 +21,7 @@ describe("Tauri API contracts", () => {
     await toggleFavorite("note-1");
     await deleteNote("note-1");
     await restoreNote("note-1");
+    await purgeTrash();
 
     expect(tauriInvoke).toHaveBeenNthCalledWith(1, "create_note", { input: createInput });
     expect(tauriInvoke).toHaveBeenNthCalledWith(2, "list_notes", {
@@ -29,6 +30,7 @@ describe("Tauri API contracts", () => {
     expect(tauriInvoke).toHaveBeenNthCalledWith(3, "toggle_favorite", { input: { id: "note-1" } });
     expect(tauriInvoke).toHaveBeenNthCalledWith(4, "delete_note", { input: { id: "note-1" } });
     expect(tauriInvoke).toHaveBeenNthCalledWith(5, "restore_note", { input: { id: "note-1" } });
+    expect(tauriInvoke).toHaveBeenNthCalledWith(6, "purge_trash", undefined);
   });
 
   it("forwards search and window commands", async () => {

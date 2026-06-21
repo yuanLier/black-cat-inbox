@@ -25,6 +25,7 @@ describe("NotesList", () => {
         notes={[]}
         selectedId={null}
         searchResults={null}
+        filter="all"
         onSelect={vi.fn()}
       />,
     );
@@ -41,11 +42,28 @@ describe("NotesList", () => {
         notes={notes}
         selectedId={null}
         searchResults={null}
+        filter="all"
         onSelect={vi.fn()}
       />,
     );
     expect(screen.getByText("第一张纸条")).toBeDefined();
     expect(screen.getByText("第二张纸条")).toBeDefined();
+  });
+
+  it("uses heart marker for favorite note cards", () => {
+    render(
+      <NotesList
+        title="收藏"
+        subtitle=""
+        notes={[mkNote({ isFavorite: true })]}
+        selectedId={null}
+        searchResults={null}
+        filter="favorite"
+        onSelect={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByLabelText("已收藏")).toHaveTextContent("♥");
   });
 
   it("shows empty state when no notes", () => {
@@ -56,9 +74,43 @@ describe("NotesList", () => {
         notes={[]}
         selectedId={null}
         searchResults={null}
+        filter="favorite"
         onSelect={vi.fn()}
       />,
     );
+    expect(screen.getByText("还没有收藏纸条。")).toBeDefined();
+  });
+
+  it("shows trash-specific empty state", () => {
+    render(
+      <NotesList
+        title="回收站"
+        subtitle=""
+        notes={[]}
+        selectedId={null}
+        searchResults={null}
+        filter="trash"
+        onSelect={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText("喵～回收站里空空的。")).toBeDefined();
+    expect(screen.getByText("被清空的地方现在干干净净。")).toBeDefined();
+  });
+
+  it("keeps search empty copy when searching in trash", () => {
+    render(
+      <NotesList
+        title="搜索结果"
+        subtitle=""
+        notes={[]}
+        selectedId={null}
+        searchResults={[]}
+        filter="trash"
+        onSelect={vi.fn()}
+      />,
+    );
+
     expect(screen.getByText("没找到特别像的纸条。")).toBeDefined();
   });
 
@@ -72,6 +124,7 @@ describe("NotesList", () => {
         notes={[note]}
         selectedId={null}
         searchResults={null}
+        filter="all"
         onSelect={onSelect}
       />,
     );

@@ -5,7 +5,7 @@ import { PetWidget } from "../components/pet/PetWidget";
 import { SearchOverlay } from "../components/search/SearchOverlay";
 import { Toast } from "../components/ui/Toast";
 import { exitApp, hidePetAction, hidePetWindow, markPetActionReady, showMainWindow, showPetAction, type PetActionMode } from "../modules/app/windowApi";
-import { createNote, deleteNote, listNotes, restoreNote, toggleFavorite } from "../modules/notes/noteApi";
+import { createNote, deleteNote, listNotes, purgeTrash, restoreNote, toggleFavorite } from "../modules/notes/noteApi";
 import { listenToNotesChanged } from "../modules/notes/noteEvents";
 import type { Note, NoteFilter } from "../modules/notes/noteTypes";
 import { listenToPetFeedback, sendPetFeedback, type PetFeedback } from "../modules/pet/petActionEvents";
@@ -62,6 +62,8 @@ function MainInboxApp() {
   const [counts, setCounts] = useState<Record<NoteFilter, number>>(EMPTY_COUNTS);
   const [captureOpen, setCaptureOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [purgeConfirmOpen, setPurgeConfirmOpen] = useState(false);
+  const [purgeBusy, setPurgeBusy] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const toastTimer = useRef<number | null>(null);
 
@@ -189,6 +191,38 @@ function MainInboxApp() {
     await refreshCounts();
   }
 
+  function handlePurgeTrash() {
+    if (counts.trash === 0) {
+      flashToast("回收站已经是空的。");
+      return;
+    }
+    setPurgeConfirmOpen(true);
+  }
+
+  function cancelPurge() {
+    if (purgeBusy) return;
+    setPurgeConfirmOpen(false);
+  }
+
+  async function confirmPurge() {
+    if (!purgeConfirmOpen || purgeBusy) return;
+
+    setPurgeBusy(true);
+    try {
+      const purged = await purgeTrash();
+      setPurgeConfirmOpen(false);
+      flashToast(purged > 0 ? `已清空${purged}张回收站纸条` : "回收站已经是空的。");
+      await refreshList();
+      await refreshCounts();
+    } catch (error) {
+      console.error("failed to purge trash", error);
+      const message = error instanceof Error ? error.message : String(error);
+      flashToast(message ? `清空失败：${message}` : "清空失败了，再试一次吧。");
+    } finally {
+      setPurgeBusy(false);
+    }
+  }
+
   async function handleCopy(note: Note) {
     await navigator.clipboard.writeText(note.rawText);
     flashToast("已复制原文");
@@ -220,9 +254,11 @@ function MainInboxApp() {
         onCopy={(note) => void handleCopy(note)}
         onDelete={(note) => void handleDelete(note)}
         onRestore={(note) => void handleRestore(note)}
+        onPurge={() => void handlePurgeTrash()}
       />
 
       <CaptureOverlay open={captureOpen} onClose={() => setCaptureOpen(false)} onSubmit={handleCreate} />
+      <PurgeConfirmDialog open={purgeConfirmOpen} trashCount={counts.trash} busy={purgeBusy} onCancel={cancelPurge} onConfirm={confirmPurge} />
       <SearchOverlay
         open={searchOpen}
         initialQuery={query}
@@ -233,6 +269,31 @@ function MainInboxApp() {
       />
       <Toast message={toast} />
     </main>
+  );
+}
+
+type PurgeConfirmDialogProps = {
+  open: boolean;
+  trashCount: number;
+  busy: boolean;
+  onCancel: () => void;
+  onConfirm: () => void;
+};
+
+function PurgeConfirmDialog({ open, trashCount, busy, onCancel, onConfirm }: PurgeConfirmDialogProps) {
+  if (!open) return null;
+
+  return (
+    <div className="modal-backdrop show" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && onCancel()}>
+      <section className="confirm-dialog" role="dialog" aria-modal="true" aria-label="清空回收站确认">
+        <h2>清空整个回收站？</h2>
+        <p>这个操作无法撤销。清空后，回收站中的 {trashCount} 张纸条会被彻底删除。</p>
+        <div className="confirm-actions">
+          <button className="btn btn-default" type="button" onClick={onCancel} disabled={busy}>取消</button>
+          <button className="btn btn-danger" type="button" onClick={onConfirm} disabled={busy}>{busy ? "清空中…" : "确认清空"}</button>
+        </div>
+      </section>
+    </div>
   );
 }
 

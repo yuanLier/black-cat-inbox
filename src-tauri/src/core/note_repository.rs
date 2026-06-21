@@ -209,6 +209,23 @@ pub fn restore_note(conn: &Connection, id: &str) -> Result<(), String> {
     set_deleted(conn, id, false)
 }
 
+pub fn purge_trash(conn: &mut Connection) -> Result<usize, String> {
+    let tx = conn.transaction().map_err(|error| error.to_string())?;
+
+    tx.execute(
+        "DELETE FROM notes_fts WHERE note_id IN (SELECT id FROM notes WHERE is_deleted = 1)",
+        [],
+    )
+    .map_err(|error| error.to_string())?;
+
+    let affected = tx
+        .execute("DELETE FROM notes WHERE is_deleted = 1", [])
+        .map_err(|error| error.to_string())?;
+
+    tx.commit().map_err(|error| error.to_string())?;
+    Ok(affected)
+}
+
 fn set_deleted(conn: &Connection, id: &str, is_deleted: bool) -> Result<(), String> {
     let now = Utc::now().to_rfc3339();
     let affected = conn
@@ -440,6 +457,42 @@ mod tests {
         restore_note(&conn, &note.id).unwrap();
         let restored = get_note(&conn, &note.id).unwrap();
         assert!(!restored.is_deleted);
+    }
+
+    #[test]
+    fn purge_trash_permanently_removes_only_trashed_notes() {
+        let mut conn = setup();
+        let active = create_one(&mut conn, "仍在纸条箱里的纸条");
+        let trashed_one = create_one(&mut conn, "准备彻底清空的纸条 1");
+        let trashed_two = create_one(&mut conn, "准备彻底清空的纸条 2");
+
+        delete_note(&conn, &trashed_one.id).unwrap();
+        delete_note(&conn, &trashed_two.id).unwrap();
+        let purged = purge_trash(&mut conn).unwrap();
+
+        assert_eq!(purged, 2);
+        assert!(get_note(&conn, &active.id).is_ok());
+        assert!(get_note(&conn, &trashed_one.id).is_err());
+        assert!(get_note(&conn, &trashed_two.id).is_err());
+        let trash = list_notes(
+            &conn,
+            ListNotesInput {
+                filter: Some(NoteFilter::Trash),
+                limit: None,
+                offset: None,
+            },
+        )
+        .unwrap();
+        assert!(trash.is_empty());
+
+        let fts_count: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM notes_fts WHERE note_id IN (?1, ?2)",
+                params![trashed_one.id, trashed_two.id],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(fts_count, 0);
     }
 
     #[test]

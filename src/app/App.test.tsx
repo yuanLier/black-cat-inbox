@@ -12,6 +12,7 @@ const api = vi.hoisted(() => ({
   notesChangedListener: undefined as (() => void) | undefined,
   feedbackListener: undefined as ((feedback: { kind: string }) => void) | undefined,
   markPetActionReady: vi.fn(),
+  purgeTrash: vi.fn(),
   restoreNote: vi.fn(),
   searchNotes: vi.fn(),
   sendPetFeedback: vi.fn(),
@@ -36,6 +37,7 @@ vi.mock("../modules/notes/noteApi", () => ({
   createNote: api.createNote,
   deleteNote: api.deleteNote,
   listNotes: api.listNotes,
+  purgeTrash: api.purgeTrash,
   restoreNote: api.restoreNote,
   toggleFavorite: api.toggleFavorite,
 }));
@@ -61,6 +63,7 @@ vi.mock("../components/notes/NotesLayout", () => ({
     onOpenCapture: () => void;
     onToggleFavorite: (note: typeof newNote) => void;
     onDelete: (note: typeof newNote) => void;
+    onPurge: () => void;
     onRestore: (note: typeof newNote) => void;
   }) => (
     <div>
@@ -68,6 +71,7 @@ vi.mock("../components/notes/NotesLayout", () => ({
       <button onClick={() => props.onToggleFavorite(newNote)}>收藏纸条</button>
       <button onClick={() => props.onDelete(newNote)}>移入回收站</button>
       <button onClick={() => props.onRestore({ ...newNote, isDeleted: true })}>恢复纸条</button>
+      <button onClick={props.onPurge}>清空回收站</button>
       <span>all:{props.counts.all}</span>
       <span>{props.notes.map((note) => note.rawText).join(",")}</span>
     </div>
@@ -118,6 +122,7 @@ describe("MainInboxApp", () => {
       return vi.fn();
     });
     api.restoreNote.mockReset();
+    api.purgeTrash.mockReset();
     api.searchNotes.mockReset();
     api.toggleFavorite.mockReset();
     api.showPetAction.mockReset();
@@ -177,6 +182,7 @@ describe("MainInboxApp", () => {
     api.toggleFavorite.mockResolvedValue({ ...newNote, isFavorite: true });
     api.deleteNote.mockResolvedValue(undefined);
     api.restoreNote.mockResolvedValue(undefined);
+    api.purgeTrash.mockResolvedValue(1);
     render(<App />);
 
     await userEvent.click(screen.getByRole("button", { name: "收藏纸条" }));
@@ -190,6 +196,49 @@ describe("MainInboxApp", () => {
     await waitFor(() => expect(api.restoreNote).toHaveBeenCalledWith("new-note"));
     expect(screen.getByText("纸条已恢复")).toBeInTheDocument();
     expect(api.listNotes).toHaveBeenCalled();
+  });
+
+  it("清空整个回收站前二次确认，确认后永久删除并刷新", async () => {
+    api.purgeTrash.mockResolvedValue(1);
+    api.listNotes.mockImplementation(async (input?: { filter?: string }) => input?.filter === "trash" ? [{ ...newNote, isDeleted: true }] : []);
+    render(<App />);
+
+    await waitFor(() => expect(screen.getByText("all:0")).toBeInTheDocument());
+    await userEvent.click(screen.getByRole("button", { name: "清空回收站" }));
+
+    expect(screen.getByRole("dialog", { name: "清空回收站确认" })).toBeInTheDocument();
+    expect(screen.getByText("清空整个回收站？")).toBeInTheDocument();
+    expect(screen.getByText("这个操作无法撤销。清空后，回收站中的 1 张纸条会被彻底删除。")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "确认清空" }));
+
+    await waitFor(() => expect(api.purgeTrash).toHaveBeenCalledWith());
+    expect(screen.getByText("已清空1张回收站纸条")).toBeInTheDocument();
+    expect(api.listNotes).toHaveBeenCalled();
+  });
+
+  it("清空失败时显示错误反馈", async () => {
+    api.purgeTrash.mockRejectedValue(new Error("database is locked"));
+    api.listNotes.mockImplementation(async (input?: { filter?: string }) => input?.filter === "trash" ? [{ ...newNote, isDeleted: true }] : []);
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    render(<App />);
+
+    await userEvent.click(screen.getByRole("button", { name: "清空回收站" }));
+    await userEvent.click(screen.getByRole("button", { name: "确认清空" }));
+
+    await waitFor(() => expect(api.purgeTrash).toHaveBeenCalledWith());
+    expect(screen.getByText("清空失败：database is locked")).toBeInTheDocument();
+    errorSpy.mockRestore();
+  });
+
+  it("取消二次确认时不清空回收站纸条", async () => {
+    api.listNotes.mockImplementation(async (input?: { filter?: string }) => input?.filter === "trash" ? [{ ...newNote, isDeleted: true }] : []);
+    render(<App />);
+
+    await userEvent.click(screen.getByRole("button", { name: "清空回收站" }));
+    await userEvent.click(screen.getByRole("button", { name: "取消" }));
+
+    expect(api.purgeTrash).not.toHaveBeenCalled();
+    expect(screen.queryByRole("dialog", { name: "清空回收站确认" })).not.toBeInTheDocument();
   });
 });
 

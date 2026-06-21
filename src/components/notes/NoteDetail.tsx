@@ -10,9 +10,10 @@ type NoteDetailProps = {
   onCopy: (note: Note) => void;
   onDelete: (note: Note) => void;
   onRestore: (note: Note) => void;
+  onPurge: () => void;
 };
 
-export function NoteDetail({ note, onToggleFavorite, onCopy, onDelete, onRestore }: NoteDetailProps) {
+export function NoteDetail({ note, onToggleFavorite, onCopy, onDelete, onRestore, onPurge }: NoteDetailProps) {
   return (
     <section className="pane detail">
       <div className="detail-head">
@@ -22,12 +23,18 @@ export function NoteDetail({ note, onToggleFavorite, onCopy, onDelete, onRestore
         </div>
         {note ? (
           <div className="detail-actions">
-            <Button onClick={() => onToggleFavorite(note)} icon={<Icon name="star" />}>{note.isFavorite ? "取消收藏" : "收藏"}</Button>
-            <Button onClick={() => onCopy(note)} icon={<Icon name="copy" />}>复制</Button>
             {note.isDeleted ? (
-              <Button onClick={() => onRestore(note)} icon={<Icon name="rotate" />}>恢复</Button>
+              <>
+                <Button onClick={() => onRestore(note)} icon={<Icon name="rotate" />}>恢复</Button>
+                <Button onClick={() => onCopy(note)} icon={<Icon name="copy" />}>复制</Button>
+                <Button variant="danger" onClick={() => onPurge()} icon={<Icon name="trash" />}>清空回收站</Button>
+              </>
             ) : (
-              <Button variant="danger" onClick={() => onDelete(note)} icon={<Icon name="trash" />}>删除</Button>
+              <>
+                <Button onClick={() => onToggleFavorite(note)} icon={<Icon name="heart" />}>{note.isFavorite ? "取消收藏" : "收藏"}</Button>
+                <Button onClick={() => onCopy(note)} icon={<Icon name="copy" />}>复制</Button>
+                <Button variant="danger" onClick={() => onDelete(note)} icon={<Icon name="trash" />}>删除</Button>
+              </>
             )}
           </div>
         ) : null}

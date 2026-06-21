@@ -34,6 +34,7 @@ describe("NoteDetail", () => {
           onCopy={vi.fn()}
           onDelete={vi.fn()}
           onRestore={vi.fn()}
+          onPurge={vi.fn()}
         />,
       );
 
@@ -49,6 +50,7 @@ describe("NoteDetail", () => {
           onCopy={vi.fn()}
           onDelete={vi.fn()}
           onRestore={vi.fn()}
+          onPurge={vi.fn()}
         />,
       );
 
@@ -65,6 +67,7 @@ describe("NoteDetail", () => {
           onCopy={vi.fn()}
           onDelete={vi.fn()}
           onRestore={vi.fn()}
+          onPurge={vi.fn()}
         />,
       );
 
@@ -87,6 +90,7 @@ describe("NoteDetail", () => {
           onCopy={vi.fn()}
           onDelete={vi.fn()}
           onRestore={vi.fn()}
+          onPurge={vi.fn()}
         />,
       );
 
@@ -103,6 +107,7 @@ describe("NoteDetail", () => {
           onCopy={onCopy}
           onDelete={vi.fn()}
           onRestore={vi.fn()}
+          onPurge={vi.fn()}
         />,
       );
 
@@ -119,6 +124,7 @@ describe("NoteDetail", () => {
           onCopy={vi.fn()}
           onDelete={onDelete}
           onRestore={vi.fn()}
+          onPurge={vi.fn()}
         />,
       );
 
@@ -136,6 +142,7 @@ describe("NoteDetail", () => {
           onCopy={vi.fn()}
           onDelete={vi.fn()}
           onRestore={vi.fn()}
+          onPurge={vi.fn()}
         />,
       );
 
@@ -153,6 +160,7 @@ describe("NoteDetail", () => {
           onCopy={vi.fn()}
           onDelete={vi.fn()}
           onRestore={vi.fn()}
+          onPurge={vi.fn()}
         />,
       );
 
@@ -162,7 +170,7 @@ describe("NoteDetail", () => {
   });
 
   describe("deleted note", () => {
-    it("shows trash status and restore button instead of favorite/delete", () => {
+    it("shows trash status and restore/copy/purge actions instead of favorite/delete", () => {
       render(
         <NoteDetail
           note={deletedNote}
@@ -170,13 +178,15 @@ describe("NoteDetail", () => {
           onCopy={vi.fn()}
           onDelete={vi.fn()}
           onRestore={vi.fn()}
+          onPurge={vi.fn()}
         />,
       );
 
       expect(screen.getByText("回收站")).toBeDefined();
       expect(screen.getByRole("button", { name: "恢复" })).toBeDefined();
-      expect(screen.getByRole("button", { name: "收藏" })).toBeDefined();
       expect(screen.getByRole("button", { name: "复制" })).toBeDefined();
+      expect(screen.getByRole("button", { name: "清空回收站" })).toBeDefined();
+      expect(screen.queryByRole("button", { name: "收藏" })).toBeNull();
       expect(screen.queryByRole("button", { name: "删除" })).toBeNull();
     });
 
@@ -189,6 +199,7 @@ describe("NoteDetail", () => {
           onCopy={onCopy}
           onDelete={vi.fn()}
           onRestore={vi.fn()}
+          onPurge={vi.fn()}
         />,
       );
 
@@ -205,11 +216,29 @@ describe("NoteDetail", () => {
           onCopy={vi.fn()}
           onDelete={vi.fn()}
           onRestore={onRestore}
+          onPurge={vi.fn()}
         />,
       );
 
       await userEvent.click(screen.getByRole("button", { name: "恢复" }));
       expect(onRestore).toHaveBeenCalledWith(deletedNote);
+    });
+
+    it("fires onPurge for the whole trash", async () => {
+      const onPurge = vi.fn();
+      render(
+        <NoteDetail
+          note={deletedNote}
+          onToggleFavorite={vi.fn()}
+          onCopy={vi.fn()}
+          onDelete={vi.fn()}
+          onRestore={vi.fn()}
+          onPurge={onPurge}
+        />,
+      );
+
+      await userEvent.click(screen.getByRole("button", { name: "清空回收站" }));
+      expect(onPurge).toHaveBeenCalledWith();
     });
   });
 });

@@ -24,3 +24,7 @@ export function deleteNote(id: string): Promise<void> {
 export function restoreNote(id: string): Promise<void> {
   return invoke<void>("restore_note", { input: { id } });
 }
+
+export function purgeTrash(): Promise<number> {
+  return invoke<number>("purge_trash");
+}

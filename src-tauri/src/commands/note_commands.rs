@@ -1,7 +1,8 @@
 use crate::core::note_repository::{
     create_note as repo_create_note, delete_note as repo_delete_note, get_note as repo_get_note,
-    list_notes as repo_list_notes, restore_note as repo_restore_note,
-    toggle_favorite as repo_toggle_favorite, CreateNoteInput, GetNoteInput, ListNotesInput, Note,
+    list_notes as repo_list_notes, purge_trash as repo_purge_trash,
+    restore_note as repo_restore_note, toggle_favorite as repo_toggle_favorite, CreateNoteInput,
+    GetNoteInput, ListNotesInput, Note,
 };
 use crate::db::AppState;
 use tauri::{AppHandle, Emitter, State};
@@ -80,4 +81,18 @@ pub fn restore_note(
     }
     emit_notes_changed(&app);
     Ok(())
+}
+
+#[tauri::command]
+pub fn purge_trash(app: AppHandle, state: State<'_, AppState>) -> Result<usize, String> {
+    #[cfg(debug_assertions)]
+    eprintln!("[purge-trash-debug] requested");
+    let purged = {
+        let mut conn = state.conn.lock().map_err(|error| error.to_string())?;
+        repo_purge_trash(&mut conn)?
+    };
+    #[cfg(debug_assertions)]
+    eprintln!("[purge-trash-debug] succeeded count={purged}");
+    emit_notes_changed(&app);
+    Ok(purged)
 }

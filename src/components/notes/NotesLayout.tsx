@@ -26,6 +26,7 @@ type NotesLayoutProps = {
   onCopy: (note: Note) => void;
   onDelete: (note: Note) => void;
   onRestore: (note: Note) => void;
+  onPurge: () => void;
 };
 
 export function NotesLayout(props: NotesLayoutProps) {
@@ -74,6 +75,7 @@ export function NotesLayout(props: NotesLayoutProps) {
             notes={props.notes}
             selectedId={props.selectedNote?.id ?? null}
             searchResults={props.searchResults}
+            filter={props.filter}
             onSelect={props.onSelectNote}
           />
           <NoteDetail
@@ -82,6 +84,7 @@ export function NotesLayout(props: NotesLayoutProps) {
             onCopy={props.onCopy}
             onDelete={props.onDelete}
             onRestore={props.onRestore}
+            onPurge={props.onPurge}
           />
         </div>
 
