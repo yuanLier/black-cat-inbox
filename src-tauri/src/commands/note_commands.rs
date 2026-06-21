@@ -85,14 +85,10 @@ pub fn restore_note(
 
 #[tauri::command]
 pub fn purge_trash(app: AppHandle, state: State<'_, AppState>) -> Result<usize, String> {
-    #[cfg(debug_assertions)]
-    eprintln!("[purge-trash-debug] requested");
     let purged = {
         let mut conn = state.conn.lock().map_err(|error| error.to_string())?;
         repo_purge_trash(&mut conn)?
     };
-    #[cfg(debug_assertions)]
-    eprintln!("[purge-trash-debug] succeeded count={purged}");
     emit_notes_changed(&app);
     Ok(purged)
 }

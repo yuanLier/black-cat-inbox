@@ -1,5 +1,5 @@
 type IconProps = {
-  name: "search" | "plus" | "star" | "trash" | "rotate" | "copy" | "box" | "clock" | "heart" | "archive" | "spark";
+  name: "search" | "plus" | "trash" | "rotate" | "copy" | "box" | "clock" | "heart" | "archive" | "spark";
 };
 
 export function Icon({ name }: IconProps) {
@@ -11,7 +11,6 @@ export function Icon({ name }: IconProps) {
       </>
     ),
     plus: <path d="M12 5v14M5 12h14" />,
-    star: <path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.1-5.6-2.9-5.6 2.9 1.1-6.1L3 9.6l6.2-.9L12 3Z" />,
     trash: <path d="M4 7h16M10 11v6M14 11v6M6 7l1 14h10l1-14M9 7V4h6v3" />,
     rotate: <path d="M4 12a8 8 0 0 1 13.7-5.7L20 8M20 4v4h-4M20 12a8 8 0 0 1-13.7 5.7L4 16M4 20v-4h4" />,
     copy: <path d="M8 8h11v11H8zM5 16H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h11a1 1 0 0 1 1 1v1" />,
