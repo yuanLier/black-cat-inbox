@@ -26,7 +26,10 @@ impl AppState {
 }
 
 fn database_path(app: &AppHandle) -> Result<PathBuf, String> {
-    let mut dir = app.path().app_data_dir().map_err(|error| error.to_string())?;
+    let mut dir = app
+        .path()
+        .app_data_dir()
+        .map_err(|error| error.to_string())?;
     dir.push("black-cat-inbox.sqlite3");
     Ok(dir)
 }

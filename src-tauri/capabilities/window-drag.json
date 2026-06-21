@@ -2,7 +2,7 @@
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "window-drag",
   "description": "Allow the app windows to move and resize across displays.",
-  "windows": ["main", "pet"],
+  "windows": ["main", "pet", "pet-action-*"],
   "permissions": [
     "core:default",
     "core:window:allow-start-dragging",

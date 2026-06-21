@@ -33,7 +33,9 @@ pub fn get_settings(conn: &Connection) -> Result<AppSettings, String> {
         .prepare("SELECT key, value FROM settings")
         .map_err(|error| error.to_string())?;
     let rows = stmt
-        .query_map([], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)))
+        .query_map([], |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+        })
         .map_err(|error| error.to_string())?;
 
     for row in rows {
