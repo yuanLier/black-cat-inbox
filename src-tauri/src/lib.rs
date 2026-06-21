@@ -95,7 +95,7 @@ pub fn run() {
             commands::note_commands::toggle_favorite,
             commands::note_commands::delete_note,
             commands::note_commands::restore_note,
-            commands::note_commands::purge_trash,            commands::note_commands::purge_trash,
+            commands::note_commands::purge_trash,
             commands::search_commands::search_notes,
             commands::settings_commands::get_settings,
             commands::settings_commands::update_settings,
