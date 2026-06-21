@@ -1,5 +1,5 @@
-use super::note_repository::Note;
-use chrono::{DateTime, Utc};
+use super::note_repository::{Note, NoteFilter};
+use chrono::{DateTime, Duration, Local, Utc};
 use rusqlite::{params, Connection};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -11,6 +11,7 @@ pub struct SearchNotesInput {
     pub query: String,
     pub limit: Option<usize>,
     pub include_deleted: Option<bool>,
+    pub scope: Option<NoteFilter>,
 }
 
 #[derive(Debug, Serialize)]
@@ -50,15 +51,21 @@ pub fn search_notes(
 ) -> Result<Vec<SearchResult>, String> {
     let query = input.query.trim();
     let limit = input.limit.unwrap_or(30).clamp(1, 100);
+    let scope = input.scope.unwrap_or_else(|| {
+        if input.include_deleted.unwrap_or(false) {
+            NoteFilter::Trash
+        } else {
+            NoteFilter::All
+        }
+    });
     if query.is_empty() {
-        let result = recent_notes(conn, limit, input.include_deleted.unwrap_or(false))?;
+        let result = recent_notes(conn, limit, scope)?;
         record_search_event(conn, query, result.len())?;
         return Ok(result);
     }
 
-    let include_deleted = input.include_deleted.unwrap_or(false);
-    let mut scored = seed_notes(conn, query, include_deleted)?;
-    add_fts_scores(conn, query, include_deleted, &mut scored)?;
+    let mut scored = seed_notes(conn, query, scope)?;
+    add_fts_scores(conn, query, scope, &mut scored)?;
 
     let mut results = scored
         .into_values()
@@ -67,7 +74,7 @@ pub fn search_notes(
                 + item.fts_score * 0.35
                 + item.similarity_score * 0.20
                 + item.recency_score * 0.10;
-            let match_reason = choose_reason(&item, include_deleted);
+            let match_reason = choose_reason(&item, scope);
             SearchResult {
                 snippet: make_snippet(&item.note.raw_text, query),
                 note: item.note,
@@ -90,26 +97,44 @@ pub fn search_notes(
     Ok(results)
 }
 
-fn seed_notes(
-    conn: &Connection,
-    query: &str,
-    include_deleted: bool,
-) -> Result<HashMap<String, ScoredNote>, String> {
-    let deleted_clause = if include_deleted {
-        "1 = 1"
-    } else {
-        "is_deleted = 0"
-    };
+fn scope_clause(scope: NoteFilter, cutoff_param_index: Option<usize>) -> (String, Option<String>) {
+    match scope {
+        NoteFilter::All => ("is_deleted = 0".to_string(), None),
+        NoteFilter::Today => (
+            format!(
+                "is_deleted = 0 AND created_at >= ?{}",
+                cutoff_param_index.unwrap_or(1)
+            ),
+            Some(local_today_start_utc().to_rfc3339()),
+        ),
+        NoteFilter::Week => (
+            format!(
+                "is_deleted = 0 AND created_at >= ?{}",
+                cutoff_param_index.unwrap_or(1)
+            ),
+            Some((Utc::now() - Duration::days(7)).to_rfc3339()),
+        ),
+        NoteFilter::Favorite => ("is_deleted = 0 AND is_favorite = 1".to_string(), None),
+        NoteFilter::Trash => ("is_deleted = 1".to_string(), None),
+    }
+}
+
+fn seed_notes(conn: &Connection, query: &str, scope: NoteFilter) -> Result<HashMap<String, ScoredNote>, String> {
+    let (scope_sql, cutoff) = scope_clause(scope, Some(1));
     let mut stmt = conn
         .prepare(&format!(
             "SELECT * FROM notes WHERE {} ORDER BY created_at DESC LIMIT 500",
-            deleted_clause
+            scope_sql
         ))
         .map_err(|error| error.to_string())?;
 
-    let rows = stmt
-        .query_map([], super::note_repository::map_note_for_search)
-        .map_err(|error| error.to_string())?;
+    let rows = if let Some(cutoff) = cutoff {
+        stmt.query_map(params![cutoff], super::note_repository::map_note_for_search)
+            .map_err(|error| error.to_string())?
+    } else {
+        stmt.query_map([], super::note_repository::map_note_for_search)
+            .map_err(|error| error.to_string())?
+    };
     let query_lower = query.to_lowercase();
     let mut map = HashMap::new();
 
@@ -141,18 +166,9 @@ fn seed_notes(
     Ok(map)
 }
 
-fn add_fts_scores(
-    conn: &Connection,
-    query: &str,
-    include_deleted: bool,
-    scored: &mut HashMap<String, ScoredNote>,
-) -> Result<(), String> {
+fn add_fts_scores(conn: &Connection, query: &str, scope: NoteFilter, scored: &mut HashMap<String, ScoredNote>) -> Result<(), String> {
     let escaped = format!("\"{}\"", query.replace('"', "\"\""));
-    let deleted_clause = if include_deleted {
-        "1 = 1"
-    } else {
-        "n.is_deleted = 0"
-    };
+    let (scope_sql, cutoff) = scope_clause(scope, Some(2));
     let sql = format!(
         "SELECT n.*, bm25(notes_fts) AS rank
          FROM notes_fts
@@ -160,7 +176,7 @@ fn add_fts_scores(
          WHERE notes_fts MATCH ?1 AND {}
          ORDER BY rank
          LIMIT 80",
-        deleted_clause
+        scope_sql
     );
 
     let mut stmt = match conn.prepare(&sql) {
@@ -168,18 +184,33 @@ fn add_fts_scores(
         Err(_) => return Ok(()),
     };
 
-    let rows = match stmt.query_map(params![escaped], |row| {
-        let note = super::note_repository::map_note_for_search(row)?;
-        let rank: f64 = row.get("rank").unwrap_or(-1.0);
-        Ok((note, rank))
-    }) {
+    let rows = if let Some(cutoff) = cutoff {
+        match stmt.query_map(params![escaped, cutoff], |row| {
+            let note = super::note_repository::map_note_for_search(row)?;
+            let rank: f64 = row.get("rank").unwrap_or(-1.0);
+            Ok((note, rank))
+        }) {
+            Ok(rows) => rows.collect::<Result<Vec<_>, _>>(),
+            Err(_) => return Ok(()),
+        }
+    } else {
+        match stmt.query_map(params![escaped], |row| {
+            let note = super::note_repository::map_note_for_search(row)?;
+            let rank: f64 = row.get("rank").unwrap_or(-1.0);
+            Ok((note, rank))
+        }) {
+            Ok(rows) => rows.collect::<Result<Vec<_>, _>>(),
+            Err(_) => return Ok(()),
+        }
+    };
+    let rows = match rows {
         Ok(rows) => rows,
         Err(_) => return Ok(()),
     };
 
     for row in rows {
-        let (note, rank) = row.map_err(|error| error.to_string())?;
-        let fts_score = (1.0 / (1.0 + rank.abs())).clamp(0.0, 1.0);
+        let (note, rank) = row;
+        let fts_score: f64 = (1.0 / (1.0 + rank.abs())).clamp(0.0, 1.0);
         scored
             .entry(note.id.clone())
             .and_modify(|item| item.fts_score = item.fts_score.max(fts_score))
@@ -195,29 +226,47 @@ fn add_fts_scores(
     Ok(())
 }
 
-fn recent_notes(
-    conn: &Connection,
-    limit: usize,
-    include_deleted: bool,
-) -> Result<Vec<SearchResult>, String> {
-    let deleted_clause = if include_deleted {
-        "1 = 1"
-    } else {
-        "is_deleted = 0"
+fn recent_notes(conn: &Connection, limit: usize, scope: NoteFilter) -> Result<Vec<SearchResult>, String> {
+    let (sql, cutoff) = match scope {
+        NoteFilter::All => (
+            "SELECT * FROM notes WHERE is_deleted = 0 ORDER BY created_at DESC LIMIT ?1".to_string(),
+            None,
+        ),
+        NoteFilter::Favorite => (
+            "SELECT * FROM notes WHERE is_deleted = 0 AND is_favorite = 1 ORDER BY created_at DESC LIMIT ?1".to_string(),
+            None,
+        ),
+        NoteFilter::Trash => (
+            "SELECT * FROM notes WHERE is_deleted = 1 ORDER BY created_at DESC LIMIT ?1".to_string(),
+            None,
+        ),
+        NoteFilter::Today => (
+            "SELECT * FROM notes WHERE is_deleted = 0 AND created_at >= ?1 ORDER BY created_at DESC LIMIT ?2".to_string(),
+            Some(local_today_start_utc().to_rfc3339()),
+        ),
+        NoteFilter::Week => (
+            "SELECT * FROM notes WHERE is_deleted = 0 AND created_at >= ?1 ORDER BY created_at DESC LIMIT ?2".to_string(),
+            Some((Utc::now() - Duration::days(7)).to_rfc3339()),
+        ),
     };
-    let sql = format!(
-        "SELECT * FROM notes WHERE {} ORDER BY created_at DESC LIMIT ?1",
-        deleted_clause
-    );
     let mut stmt = conn.prepare(&sql).map_err(|error| error.to_string())?;
-    let notes = stmt
-        .query_map(
+    let notes = if let Some(cutoff) = cutoff {
+        stmt.query_map(
+            params![cutoff, limit as i64],
+            super::note_repository::map_note_for_search,
+        )
+        .map_err(|error| error.to_string())?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|error| error.to_string())?
+    } else {
+        stmt.query_map(
             params![limit as i64],
             super::note_repository::map_note_for_search,
         )
         .map_err(|error| error.to_string())?
         .collect::<Result<Vec<_>, _>>()
-        .map_err(|error| error.to_string())?;
+        .map_err(|error| error.to_string())?
+    };
 
     Ok(notes
         .into_iter()
@@ -234,8 +283,8 @@ fn recent_notes(
         .collect())
 }
 
-fn choose_reason(item: &ScoredNote, include_deleted: bool) -> MatchReason {
-    if include_deleted && item.note.is_deleted {
+fn choose_reason(item: &ScoredNote, scope: NoteFilter) -> MatchReason {
+    if matches!(scope, NoteFilter::Trash) && item.note.is_deleted {
         return MatchReason::Trash;
     }
 
@@ -277,6 +326,16 @@ fn recency_score(created_at: &str) -> f64 {
         .unwrap_or_else(|_| Utc::now());
     let age_hours = (Utc::now() - parsed).num_hours().max(0) as f64;
     (1.0 / (1.0 + age_hours / 72.0)).clamp(0.0, 1.0)
+}
+
+fn local_today_start_utc() -> DateTime<Utc> {
+    let local_now = Local::now();
+    let local_midnight = local_now.date_naive().and_hms_opt(0, 0, 0).unwrap();
+    local_midnight
+        .and_local_timezone(Local)
+        .earliest()
+        .unwrap_or(local_now)
+        .with_timezone(&Utc)
 }
 
 fn make_snippet(text: &str, query: &str) -> String {
@@ -352,6 +411,7 @@ mod tests {
                 query: "".to_string(),
                 limit: None,
                 include_deleted: None,
+                scope: None,
             },
         )
         .unwrap();
@@ -368,6 +428,7 @@ mod tests {
                 query: "星巴克".to_string(),
                 limit: None,
                 include_deleted: None,
+                scope: None,
             },
         )
         .unwrap();
@@ -386,6 +447,7 @@ mod tests {
                 query: "zzzzzzzzzzz_no_match".to_string(),
                 limit: None,
                 include_deleted: None,
+                scope: None,
             },
         )
         .unwrap();
@@ -412,6 +474,7 @@ mod tests {
                 query: "纸条".to_string(),
                 limit: None,
                 include_deleted: None,
+                scope: None,
             },
         )
         .unwrap();
@@ -420,7 +483,7 @@ mod tests {
     }
 
     #[test]
-    fn include_deleted_shows_trash() {
+    fn include_deleted_defaults_to_trash_scope() {
         let mut conn = setup();
         seed(&mut conn, &["可见纸条"]);
         let note = create_note(
@@ -439,10 +502,70 @@ mod tests {
                 query: "纸条".to_string(),
                 limit: None,
                 include_deleted: Some(true),
+                scope: None,
             },
         )
         .unwrap();
-        assert_eq!(results.len(), 2);
+        assert_eq!(results.len(), 1);
+        assert!(results[0].note.is_deleted);
+    }
+
+    #[test]
+    fn search_scope_limits_results_before_ranking() {
+        let mut conn = setup();
+        let favorite = create_note(
+            &mut conn,
+            CreateNoteInput {
+                raw_text: "喂喂猫猫收藏灵感".to_string(),
+                source: None,
+            },
+        )
+        .unwrap();
+        crate::core::note_repository::toggle_favorite(&conn, &favorite.id).unwrap();
+        seed(&mut conn, &["喂喂猫猫普通灵感"]);
+
+        let results = search_notes(
+            &conn,
+            SearchNotesInput {
+                query: "喂喂猫猫".to_string(),
+                limit: None,
+                include_deleted: None,
+                scope: Some(NoteFilter::Favorite),
+            },
+        )
+        .unwrap();
+
+        assert_eq!(results.len(), 1);
+        assert!(results[0].note.is_favorite);
+    }
+
+    #[test]
+    fn empty_query_respects_scope() {
+        let mut conn = setup();
+        seed(&mut conn, &["普通纸条"]);
+        let favorite = create_note(
+            &mut conn,
+            CreateNoteInput {
+                raw_text: "收藏纸条".to_string(),
+                source: None,
+            },
+        )
+        .unwrap();
+        crate::core::note_repository::toggle_favorite(&conn, &favorite.id).unwrap();
+
+        let results = search_notes(
+            &conn,
+            SearchNotesInput {
+                query: "".to_string(),
+                limit: None,
+                include_deleted: None,
+                scope: Some(NoteFilter::Favorite),
+            },
+        )
+        .unwrap();
+
+        assert_eq!(results.len(), 1);
+        assert!(results[0].note.is_favorite);
     }
 
     #[test]
@@ -455,6 +578,7 @@ mod tests {
                 query: "项目经验".to_string(),
                 limit: None,
                 include_deleted: None,
+                scope: None,
             },
         )
         .unwrap();
@@ -474,6 +598,7 @@ mod tests {
                 query: "咖啡".to_string(),
                 limit: None,
                 include_deleted: None,
+                scope: None,
             },
         )
         .unwrap();
@@ -492,6 +617,7 @@ mod tests {
                 query: "咖啡".to_string(),
                 limit: Some(2),
                 include_deleted: None,
+                scope: None,
             },
         )
         .unwrap();
@@ -509,6 +635,7 @@ mod tests {
                 query: "「今天喝咖啡」".to_string(),
                 limit: None,
                 include_deleted: None,
+                scope: None,
             },
         )
         .unwrap();
@@ -527,6 +654,7 @@ mod tests {
                 query: "纸条".to_string(),
                 limit: None,
                 include_deleted: None,
+                scope: None,
             },
         )
         .unwrap();
@@ -536,6 +664,7 @@ mod tests {
                 query: "".to_string(),
                 limit: None,
                 include_deleted: None,
+                scope: None,
             },
         )
         .unwrap();

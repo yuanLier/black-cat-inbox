@@ -34,7 +34,7 @@ describe("Tauri API contracts", () => {
   });
 
   it("forwards search and window commands", async () => {
-    await searchNotes({ query: "咖啡", limit: 8, includeDeleted: true });
+    await searchNotes({ query: "咖啡", limit: 8, includeDeleted: true, scope: "favorite" });
     await showMainWindow();
     await showPetAction("capture");
     await markPetActionReady("capture");
@@ -42,7 +42,7 @@ describe("Tauri API contracts", () => {
     await exitApp();
 
     expect(tauriInvoke).toHaveBeenNthCalledWith(1, "search_notes", {
-      input: { query: "咖啡", limit: 8, includeDeleted: true },
+      input: { query: "咖啡", limit: 8, includeDeleted: true, scope: "favorite" },
     });
     expect(tauriInvoke).toHaveBeenNthCalledWith(2, "show_main_window", undefined);
     expect(tauriInvoke).toHaveBeenNthCalledWith(3, "show_pet_action", { mode: "capture" });

@@ -3,9 +3,10 @@ import { CaptureOverlay } from "../components/capture/CaptureOverlay";
 import { SearchOverlay } from "../components/search/SearchOverlay";
 import { Toast } from "../components/ui/Toast";
 import { createNote } from "../modules/notes/noteApi";
-import { hidePetAction, markPetActionReady, showMainWindow, type PetActionMode } from "../modules/app/windowApi";
+import { hidePetAction, markPetActionReady, type PetActionMode } from "../modules/app/windowApi";
 import { bubbleMessage } from "../modules/pet/petPresenter";
 import { searchNotes } from "../modules/search/searchApi";
+import { emitSearchResultOpen } from "../modules/search/searchOpenEvents";
 import type { SearchResult } from "../modules/search/searchTypes";
 import { reportPetFeedback } from "./petActionFeedback";
 
@@ -80,8 +81,12 @@ export function PetActionApp({ mode }: { mode: PetActionMode }) {
 
   async function handleOpenResult(result: SearchResult) {
     void reportPetFeedback({ kind: "preview", text: result.note.rawText });
+    try {
+      await emitSearchResultOpen({ result });
+    } catch (error) {
+      console.error("failed to open search result in inbox", error);
+    }
     await closeAction();
-    await showMainWindow();
   }
 
   return (

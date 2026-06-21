@@ -28,6 +28,7 @@ export function SearchOverlay({
   const [query, setQuery] = useState(initialQuery);
   const [selectedIndex, setSelectedIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
+  const resultsRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (open) {
@@ -51,6 +52,12 @@ export function SearchOverlay({
   }, [onQueryChange, open, query]);
 
   const selectedResult = useMemo(() => results[Math.min(selectedIndex, Math.max(0, results.length - 1))], [results, selectedIndex]);
+
+  useEffect(() => {
+    if (!open || !results.length) return;
+    const selected = resultsRef.current?.querySelector<HTMLElement>(".mini-result.is-selected");
+    selected?.scrollIntoView?.({ block: "nearest" });
+  }, [open, results.length, selectedIndex]);
 
   if (!open) return null;
 
@@ -81,7 +88,7 @@ export function SearchOverlay({
 
         {query.trim() ? (
           results.length ? (
-            <div className="mini-results">
+            <div className="mini-results" ref={resultsRef}>
               {results.map((result, index) => (
                 <SearchResultCard key={result.note.id} result={result} selected={index === selectedIndex} onOpen={onOpenResult} />
               ))}

@@ -8,13 +8,23 @@ const api = vi.hoisted(() => ({
   deleteNote: vi.fn(),
   listNotes: vi.fn(),
   listenToNotesChanged: vi.fn(),
+  listenToSearchResultOpen: vi.fn(),
   listenToPetFeedback: vi.fn(),
   notesChangedListener: undefined as (() => void) | undefined,
+  searchResultOpenListener: undefined as ((payload: {
+    result: {
+      note: typeof newNote;
+      score: number;
+      matchReason: "原文命中";
+      snippet: string;
+    };
+  }) => void) | undefined,
   feedbackListener: undefined as ((feedback: { kind: string }) => void) | undefined,
   markPetActionReady: vi.fn(),
   purgeTrash: vi.fn(),
   restoreNote: vi.fn(),
   searchNotes: vi.fn(),
+  emitSearchResultOpen: vi.fn(),
   sendPetFeedback: vi.fn(),
   showPetAction: vi.fn(),
   showMainWindow: vi.fn(),
@@ -42,6 +52,10 @@ vi.mock("../modules/notes/noteApi", () => ({
   toggleFavorite: api.toggleFavorite,
 }));
 vi.mock("../modules/search/searchApi", () => ({ searchNotes: api.searchNotes }));
+vi.mock("../modules/search/searchOpenEvents", () => ({
+  emitSearchResultOpen: api.emitSearchResultOpen,
+  listenToSearchResultOpen: api.listenToSearchResultOpen,
+}));
 vi.mock("../modules/notes/noteEvents", () => ({ listenToNotesChanged: api.listenToNotesChanged }));
 vi.mock("../modules/pet/petActionEvents", () => ({
   listenToPetFeedback: api.listenToPetFeedback,
@@ -59,7 +73,13 @@ vi.mock("../modules/app/windowApi", () => ({
 vi.mock("../components/notes/NotesLayout", () => ({
   NotesLayout: (props: {
     notes: Array<{ rawText: string }>;
+    selectedNote: { rawText: string } | null;
+    query: string;
     counts: Record<string, number>;
+    listTitle: string;
+    listSubtitle: string;
+    onFilterChange: (filter: "all" | "today" | "week" | "favorite" | "trash") => void;
+    onQueryChange: (query: string) => void;
     onOpenCapture: () => void;
     onToggleFavorite: (note: typeof newNote) => void;
     onDelete: (note: typeof newNote) => void;
@@ -68,11 +88,19 @@ vi.mock("../components/notes/NotesLayout", () => ({
   }) => (
     <div>
       <button onClick={props.onOpenCapture}>打开喂猫猫</button>
+      <button onClick={() => props.onQueryChange("喂喂猫猫")}>输入搜索词</button>
+      <button onClick={() => props.onQueryChange("")}>清空搜索词</button>
+      <button onClick={() => props.onFilterChange("favorite")}>切到收藏</button>
+      <button onClick={() => props.onFilterChange("today")}>切到今天</button>
       <button onClick={() => props.onToggleFavorite(newNote)}>收藏纸条</button>
       <button onClick={() => props.onDelete(newNote)}>移入回收站</button>
       <button onClick={() => props.onRestore({ ...newNote, isDeleted: true })}>恢复纸条</button>
       <button onClick={props.onPurge}>清空回收站</button>
       <span>all:{props.counts.all}</span>
+      <span>query:{props.query}</span>
+      <span>title:{props.listTitle}</span>
+      <span>subtitle:{props.listSubtitle}</span>
+      <span>selected:{props.selectedNote?.rawText ?? "none"}</span>
       <span>{props.notes.map((note) => note.rawText).join(",")}</span>
     </div>
   ),
@@ -116,9 +144,15 @@ describe("MainInboxApp", () => {
     api.deleteNote.mockReset();
     api.listNotes.mockReset();
     api.listenToNotesChanged.mockReset();
+    api.listenToSearchResultOpen.mockReset();
     api.notesChangedListener = undefined;
+    api.searchResultOpenListener = undefined;
     api.listenToNotesChanged.mockImplementation(async (listener: () => void) => {
       api.notesChangedListener = listener;
+      return vi.fn();
+    });
+    api.listenToSearchResultOpen.mockImplementation(async (listener: typeof api.searchResultOpenListener) => {
+      api.searchResultOpenListener = listener;
       return vi.fn();
     });
     api.restoreNote.mockReset();
@@ -126,6 +160,8 @@ describe("MainInboxApp", () => {
     api.searchNotes.mockReset();
     api.toggleFavorite.mockReset();
     api.showPetAction.mockReset();
+    api.showMainWindow.mockReset();
+    api.showMainWindow.mockResolvedValue(undefined);
     api.listNotes.mockImplementation(async () => api.created ? [newNote] : []);
     api.searchNotes.mockResolvedValue([]);
   });
@@ -176,6 +212,93 @@ describe("MainInboxApp", () => {
     expect(api.listNotes).toHaveBeenCalled();
     expect(await screen.findByText("新灵感")).toBeInTheDocument();
     expect(screen.getByText("all:1")).toBeInTheDocument();
+  });
+
+  it("收到独立问猫猫打开结果事件后定位到目标纸条", async () => {
+    const targetNote = { ...newNote, id: "target-note", rawText: "让我想想喂点什么给猫猫" };
+    api.searchNotes.mockResolvedValue([{
+      note: targetNote,
+      score: 1,
+      matchReason: "原文命中",
+      snippet: targetNote.rawText,
+    }]);
+    render(<App />);
+
+    await waitFor(() => expect(api.searchResultOpenListener).toBeDefined());
+    await act(async () => {
+      api.searchResultOpenListener?.({
+        result: {
+          note: targetNote,
+          score: 1,
+          matchReason: "原文命中",
+          snippet: targetNote.rawText,
+        },
+      });
+      await new Promise((resolve) => window.setTimeout(resolve, 160));
+    });
+
+    expect(screen.getByText("query:让我想想喂点什么给猫猫")).toBeInTheDocument();
+    expect(screen.getByText("selected:让我想想喂点什么给猫猫")).toBeInTheDocument();
+    expect(await screen.findByText("让我想想喂点什么给猫猫")).toBeInTheDocument();
+    await waitFor(() => expect(api.showMainWindow).toHaveBeenCalledOnce());
+  });
+
+  it("保留搜索词切换侧边栏时，在当前范围内搜索纸条", async () => {
+    const favoriteNote = {
+      ...newNote,
+      id: "favorite-note",
+      rawText: "喂喂猫猫收藏灵感",
+      isFavorite: true,
+    };
+    const normalNote = {
+      ...newNote,
+      id: "normal-note",
+      rawText: "喂喂猫猫普通灵感",
+      isFavorite: false,
+    };
+    api.searchNotes.mockImplementation(async (input?: { scope?: "all" | "today" | "week" | "favorite" | "trash" }) => {
+      if (input?.scope === "favorite") {
+        return [{ note: favoriteNote, score: 1, matchReason: "原文命中", snippet: favoriteNote.rawText }];
+      }
+      return [
+        { note: favoriteNote, score: 1, matchReason: "原文命中", snippet: favoriteNote.rawText },
+        { note: normalNote, score: 0.9, matchReason: "字符相似", snippet: normalNote.rawText },
+      ];
+    });
+    render(<App />);
+
+    await userEvent.click(screen.getByRole("button", { name: "输入搜索词" }));
+    await waitFor(() => expect(screen.getByText("喂喂猫猫收藏灵感,喂喂猫猫普通灵感")).toBeInTheDocument());
+
+    await userEvent.click(screen.getByRole("button", { name: "切到收藏" }));
+
+    await waitFor(() => expect(api.searchNotes).toHaveBeenCalledWith(expect.objectContaining({ scope: "favorite" })));
+    await waitFor(() => expect(screen.getByText("喂喂猫猫收藏灵感")).toBeInTheDocument());
+    expect(screen.queryByText("喂喂猫猫收藏灵感,喂喂猫猫普通灵感")).not.toBeInTheDocument();
+    expect(screen.getByText("query:喂喂猫猫")).toBeInTheDocument();
+    expect(screen.getByText("title:搜索结果")).toBeInTheDocument();
+    expect(screen.getByText("subtitle:猫猫为你找到了「收藏」中按原文命中、字符相似与时间排序的纸条")).toBeInTheDocument();
+  });
+
+  it("清空搜索词后保留当前侧边栏范围", async () => {
+    api.searchNotes.mockResolvedValue([{
+      note: { ...newNote, rawText: "喂喂猫猫收藏灵感", isFavorite: true },
+      score: 1,
+      matchReason: "原文命中",
+      snippet: "喂喂猫猫收藏灵感",
+    }]);
+    api.listNotes.mockImplementation(async (input?: { filter?: string }) => input?.filter === "favorite" ? [{ ...newNote, rawText: "收藏纸条", isFavorite: true }] : []);
+    render(<App />);
+
+    await userEvent.click(screen.getByRole("button", { name: "输入搜索词" }));
+    await userEvent.click(screen.getByRole("button", { name: "切到收藏" }));
+    await waitFor(() => expect(screen.getByText("title:搜索结果")).toBeInTheDocument());
+
+    await userEvent.click(screen.getByRole("button", { name: "清空搜索词" }));
+
+    await waitFor(() => expect(screen.getByText("title:收藏")).toBeInTheDocument());
+    expect(screen.getByText("query:")).toBeInTheDocument();
+    expect(screen.getByText("收藏纸条")).toBeInTheDocument();
   });
 
   it("收藏、移入回收站和恢复后刷新纸条箱", async () => {
@@ -311,6 +434,8 @@ describe("PetActionApp", () => {
     api.markPetActionReady.mockResolvedValue(undefined);
     api.sendPetFeedback.mockReset();
     api.sendPetFeedback.mockResolvedValue(undefined);
+    api.emitSearchResultOpen.mockReset();
+    api.emitSearchResultOpen.mockResolvedValue(undefined);
     api.showMainWindow.mockReset();
     api.showMainWindow.mockResolvedValue(undefined);
   });
@@ -355,7 +480,7 @@ describe("PetActionApp", () => {
     expect(api.hidePetAction).toHaveBeenCalledOnce();
   });
 
-  it("打开搜索结果前等待交互窗口完成关闭", async () => {
+  it("打开搜索结果时先通知主后台再关闭交互窗口", async () => {
     window.history.replaceState({}, "", "/?window=pet-action&mode=search");
     api.sendPetFeedback.mockRejectedValueOnce(new Error("pet feedback unavailable"));
     let finishClosing: (() => void) | undefined;
@@ -366,10 +491,17 @@ describe("PetActionApp", () => {
 
     await userEvent.click(await screen.findByRole("button", { name: "打开搜索结果" }));
 
+    expect(api.emitSearchResultOpen).toHaveBeenCalledWith({
+      result: {
+        note: newNote,
+        score: 1,
+        matchReason: "原文命中",
+        snippet: newNote.rawText,
+      },
+    });
     expect(api.hidePetAction).toHaveBeenCalledOnce();
-    expect(api.showMainWindow).not.toHaveBeenCalled();
 
     finishClosing?.();
-    await waitFor(() => expect(api.showMainWindow).toHaveBeenCalledOnce());
+    expect(api.showMainWindow).not.toHaveBeenCalled();
   });
 });

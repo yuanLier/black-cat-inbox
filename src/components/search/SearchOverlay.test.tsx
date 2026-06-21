@@ -171,4 +171,36 @@ describe("SearchOverlay", () => {
     const secondResult = screen.getByText("第二").closest("button");
     expect(secondResult).toHaveClass("is-selected");
   });
+
+  it("keeps the keyboard-selected result in view", async () => {
+    const scrollIntoView = vi.fn();
+    const originalScrollIntoView = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = scrollIntoView;
+    const results = Array.from({ length: 6 }, (_, index) => mkResult({
+      note: { ...mkResult().note, id: `note-${index + 1}` },
+      snippet: `第 ${index + 1} 张`,
+    }));
+
+    try {
+      render(
+        <SearchOverlay
+          open
+          initialQuery="纸条"
+          results={results}
+          onClose={vi.fn()}
+          onQueryChange={vi.fn()}
+          onOpenResult={vi.fn()}
+        />,
+      );
+
+      const input = screen.getByPlaceholderText("想找哪张纸条？猫猫帮你看看～");
+      await userEvent.type(input, "{ArrowDown}{ArrowDown}{ArrowDown}");
+
+      const fourthResult = screen.getByText("第 4 张").closest("button");
+      expect(fourthResult).toHaveClass("is-selected");
+      expect(scrollIntoView).toHaveBeenLastCalledWith({ block: "nearest" });
+    } finally {
+      Element.prototype.scrollIntoView = originalScrollIntoView;
+    }
+  });
 });

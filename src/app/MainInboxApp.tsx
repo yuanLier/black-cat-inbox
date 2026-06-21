@@ -1,12 +1,14 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CaptureOverlay } from "../components/capture/CaptureOverlay";
 import { NotesLayout } from "../components/notes/NotesLayout";
 import { SearchOverlay } from "../components/search/SearchOverlay";
 import { Toast } from "../components/ui/Toast";
+import { showMainWindow } from "../modules/app/windowApi";
 import { createNote, deleteNote, listNotes, purgeTrash, restoreNote, toggleFavorite } from "../modules/notes/noteApi";
 import type { Note, NoteFilter } from "../modules/notes/noteTypes";
 import { bubbleMessage } from "../modules/pet/petPresenter";
 import { searchNotes } from "../modules/search/searchApi";
+import { listenToSearchResultOpen } from "../modules/search/searchOpenEvents";
 import type { SearchResult } from "../modules/search/searchTypes";
 import { PurgeConfirmDialog } from "./PurgeConfirmDialog";
 import { useNoteCounts } from "./useNoteCounts";
@@ -21,6 +23,8 @@ const FILTER_TITLES: Record<NoteFilter, string> = {
   trash: "回收站"
 };
 
+const OPEN_SEARCH_RESULT_DELAY_MS = 140;
+
 export function MainInboxApp() {
   const [filter, setFilter] = useState<NoteFilter>("all");
   const [query, setQuery] = useState("");
@@ -33,23 +37,40 @@ export function MainInboxApp() {
   const [purgeBusy, setPurgeBusy] = useState(false);
   const { counts, refreshCounts } = useNoteCounts();
   const { toast, flashToast } = useToast();
+  const preferredNoteId = useRef<string | null>(null);
+
+  const keepPreferredSelection = useCallback((nextNotes: Note[]) => {
+    setSelectedNote((current) => {
+      const preferredId = preferredNoteId.current ?? current?.id ?? null;
+      const selected = preferredId ? nextNotes.find((note) => note.id === preferredId) : undefined;
+      if (selected) {
+        preferredNoteId.current = null;
+        return selected;
+      }
+      if (preferredNoteId.current && current?.id === preferredNoteId.current) {
+        return current;
+      }
+      preferredNoteId.current = null;
+      return nextNotes[0] ?? null;
+    });
+  }, []);
 
   const refreshList = useCallback(async () => {
     const cleanQuery = query.trim();
     if (cleanQuery) {
-      const results = await searchNotes({ query: cleanQuery, includeDeleted: filter === "trash" });
-      const nextNotes = filter === "trash" ? results.map((result) => result.note).filter((note) => note.isDeleted) : results.map((result) => result.note).filter((note) => !note.isDeleted);
+      const results = await searchNotes({ query: cleanQuery, includeDeleted: filter === "trash", scope: filter });
+      const nextNotes = results.map((result) => result.note);
       setSearchResults(results);
       setNotes(nextNotes);
-      setSelectedNote((current) => nextNotes.find((note) => note.id === current?.id) ?? nextNotes[0] ?? null);
+      keepPreferredSelection(nextNotes);
       return;
     }
 
     const nextNotes = await listNotes({ filter });
     setSearchResults(null);
     setNotes(nextNotes);
-    setSelectedNote((current) => nextNotes.find((note) => note.id === current?.id) ?? nextNotes[0] ?? null);
-  }, [filter, query]);
+    keepPreferredSelection(nextNotes);
+  }, [filter, keepPreferredSelection, query]);
 
   useNotesChangedRefresh(async () => {
     await Promise.all([refreshList(), refreshCounts()]);
@@ -67,7 +88,9 @@ export function MainInboxApp() {
   }, [refreshCounts, notes.length]);
 
   const listTitle = query.trim() ? "搜索结果" : FILTER_TITLES[filter];
-  const listSubtitle = query.trim() ? `猫猫按原文命中、字符相似和时间排序` : "按创建时间倒序排列";
+  const listSubtitle = query.trim()
+    ? `猫猫为你找到了「${FILTER_TITLES[filter]}」中按原文命中、字符相似与时间排序的纸条`
+    : "按创建时间倒序排列";
 
   const searchOverlayResults = useMemo(() => searchResults ?? [], [searchResults]);
 
@@ -144,15 +167,36 @@ export function MainInboxApp() {
     }
   }
 
-  async function handleCopy(note: Note) {
-    await navigator.clipboard.writeText(note.rawText);
-    flashToast("已复制原文");
-  }
-
-  function handleOpenResult(result: SearchResult) {
+  const handleOpenResult = useCallback((result: SearchResult) => {
+    preferredNoteId.current = result.note.id;
     setSelectedNote(result.note);
     setSearchOpen(false);
     setQuery(result.note.rawText.slice(0, 32));
+  }, []);
+
+  useEffect(() => {
+    let unlisten: (() => void) | undefined;
+    void listenToSearchResultOpen((payload) => {
+      handleOpenResult(payload.result);
+      window.setTimeout(() => {
+        void showMainWindow();
+      }, OPEN_SEARCH_RESULT_DELAY_MS);
+    })
+      .then((stopListening) => {
+        unlisten = stopListening;
+      })
+      .catch(() => {
+        console.debug("浏览器模式不支持 Tauri 跨窗口事件，跳过 search-result-open 订阅。");
+      });
+
+    return () => {
+      unlisten?.();
+    };
+  }, [handleOpenResult]);
+
+  async function handleCopy(note: Note) {
+    await navigator.clipboard.writeText(note.rawText);
+    flashToast("已复制原文");
   }
 
   return (

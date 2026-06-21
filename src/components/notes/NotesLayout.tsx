@@ -48,19 +48,37 @@ export function NotesLayout(props: NotesLayoutProps) {
             </div>
           </div>
 
-          <label className="searchbar" htmlFor="globalSearch">
-            <Icon name="search" />
-            <input
-              id="globalSearch"
-              type="search"
-              placeholder="想找哪张纸条？猫猫帮你看看～"
-              autoComplete="off"
-              value={props.query}
-              onChange={(event) => props.onQueryChange(event.target.value)}
-              onFocus={props.onOpenSearch}
-            />
+          <div className="searchbar">
+            <label className="search-input-label" htmlFor="globalSearch">
+              <Icon name="search" />
+              <input
+                id="globalSearch"
+                type="text"
+                placeholder="想找哪张纸条？猫猫帮你看看～"
+                autoComplete="off"
+                value={props.query}
+                onChange={(event) => props.onQueryChange(event.target.value)}
+                onFocus={props.onOpenSearch}
+              />
+            </label>
+            {props.query ? (
+              <button
+                type="button"
+                className="search-clear"
+                aria-label="清空搜索"
+                onMouseDown={(event) => {
+                  event.preventDefault();
+                  event.stopPropagation();
+                }}
+                onClick={(event) => {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  props.onQueryChange("");
+                }}
+              />
+            ) : null}
             <Kbd>⌘⇧K</Kbd>
-          </label>
+          </div>
 
           <div className="top-actions">
             <Button variant="primary" onClick={props.onOpenCapture} icon={<Icon name="plus" />}>新纸条</Button>

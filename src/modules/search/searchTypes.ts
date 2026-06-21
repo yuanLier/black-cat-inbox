@@ -1,4 +1,4 @@
-import type { Note } from "../notes/noteTypes";
+import type { Note, NoteFilter } from "../notes/noteTypes";
 
 export type MatchReason = "原文命中" | "FTS 命中" | "字符相似" | "最近记录" | "回收站";
 
@@ -13,4 +13,5 @@ export type SearchNotesInput = {
   query: string;
   limit?: number;
   includeDeleted?: boolean;
+  scope?: NoteFilter;
 };
