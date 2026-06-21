@@ -19,6 +19,32 @@ describe("CaptureOverlay", () => {
     expect(container.innerHTML).toBe("");
   });
 
+  it("can defer focus until the native window reports focus", async () => {
+    const { rerender } = render(
+      <CaptureOverlay
+        open
+        onClose={vi.fn()}
+        onSubmit={vi.fn()}
+        focusOnOpen={false}
+        focusRequest={0}
+      />,
+    );
+    const textarea = screen.getByPlaceholderText("想到什么，就喂给猫猫吧！");
+    expect(textarea).not.toHaveFocus();
+
+    rerender(
+      <CaptureOverlay
+        open
+        onClose={vi.fn()}
+        onSubmit={vi.fn()}
+        focusOnOpen={false}
+        focusRequest={1}
+      />,
+    );
+
+    await waitFor(() => expect(textarea).toHaveFocus());
+  });
+
   it("calls onSubmit with trimmed text", async () => {
     const onSubmit = vi.fn().mockResolvedValue(undefined);
     render(

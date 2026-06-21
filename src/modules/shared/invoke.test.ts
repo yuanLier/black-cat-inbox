@@ -4,7 +4,7 @@ const tauriInvoke = vi.hoisted(() => vi.fn());
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: tauriInvoke }));
 
-import { exitApp, setPetWindowExpanded, showMainWindow } from "../app/windowApi";
+import { exitApp, hidePetAction, markPetActionReady, showMainWindow, showPetAction } from "../app/windowApi";
 import { createNote, deleteNote, listNotes, restoreNote, toggleFavorite } from "../notes/noteApi";
 import { searchNotes } from "../search/searchApi";
 
@@ -34,15 +34,19 @@ describe("Tauri API contracts", () => {
   it("forwards search and window commands", async () => {
     await searchNotes({ query: "咖啡", limit: 8, includeDeleted: true });
     await showMainWindow();
-    await setPetWindowExpanded(true);
+    await showPetAction("capture");
+    await markPetActionReady("capture");
+    await hidePetAction();
     await exitApp();
 
     expect(tauriInvoke).toHaveBeenNthCalledWith(1, "search_notes", {
       input: { query: "咖啡", limit: 8, includeDeleted: true },
     });
     expect(tauriInvoke).toHaveBeenNthCalledWith(2, "show_main_window", undefined);
-    expect(tauriInvoke).toHaveBeenNthCalledWith(3, "set_pet_expanded", { expanded: true });
-    expect(tauriInvoke).toHaveBeenNthCalledWith(4, "exit_app", undefined);
+    expect(tauriInvoke).toHaveBeenNthCalledWith(3, "show_pet_action", { mode: "capture" });
+    expect(tauriInvoke).toHaveBeenNthCalledWith(4, "mark_pet_action_ready", { mode: "capture" });
+    expect(tauriInvoke).toHaveBeenNthCalledWith(5, "hide_pet_action", undefined);
+    expect(tauriInvoke).toHaveBeenNthCalledWith(6, "exit_app", undefined);
   });
 
   it("propagates Tauri failures without falling back to browser storage", async () => {

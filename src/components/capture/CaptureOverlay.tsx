@@ -6,9 +6,17 @@ type CaptureOverlayProps = {
   open: boolean;
   onClose: () => void;
   onSubmit: (rawText: string) => Promise<void>;
+  focusOnOpen?: boolean;
+  focusRequest?: number;
 };
 
-export function CaptureOverlay({ open, onClose, onSubmit }: CaptureOverlayProps) {
+export function CaptureOverlay({
+  open,
+  onClose,
+  onSubmit,
+  focusOnOpen = true,
+  focusRequest = 0
+}: CaptureOverlayProps) {
   const [rawText, setRawText] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -16,9 +24,16 @@ export function CaptureOverlay({ open, onClose, onSubmit }: CaptureOverlayProps)
   useEffect(() => {
     if (open) {
       setRawText("");
-      requestAnimationFrame(() => textareaRef.current?.focus());
+      if (focusOnOpen) {
+        requestAnimationFrame(() => textareaRef.current?.focus());
+      }
     }
-  }, [open]);
+  }, [focusOnOpen, open]);
+
+  useEffect(() => {
+    if (!open || focusRequest <= 0) return;
+    requestAnimationFrame(() => textareaRef.current?.focus());
+  }, [focusRequest, open]);
 
   if (!open) return null;
 

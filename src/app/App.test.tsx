@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 const api = vi.hoisted(() => ({
@@ -7,8 +7,17 @@ const api = vi.hoisted(() => ({
   createNote: vi.fn(),
   deleteNote: vi.fn(),
   listNotes: vi.fn(),
+  listenToNotesChanged: vi.fn(),
+  listenToPetFeedback: vi.fn(),
+  notesChangedListener: undefined as (() => void) | undefined,
+  feedbackListener: undefined as ((feedback: { kind: string }) => void) | undefined,
+  markPetActionReady: vi.fn(),
   restoreNote: vi.fn(),
   searchNotes: vi.fn(),
+  sendPetFeedback: vi.fn(),
+  showPetAction: vi.fn(),
+  showMainWindow: vi.fn(),
+  hidePetAction: vi.fn(),
   toggleFavorite: vi.fn(),
 }));
 
@@ -31,11 +40,18 @@ vi.mock("../modules/notes/noteApi", () => ({
   toggleFavorite: api.toggleFavorite,
 }));
 vi.mock("../modules/search/searchApi", () => ({ searchNotes: api.searchNotes }));
+vi.mock("../modules/notes/noteEvents", () => ({ listenToNotesChanged: api.listenToNotesChanged }));
+vi.mock("../modules/pet/petActionEvents", () => ({
+  listenToPetFeedback: api.listenToPetFeedback,
+  sendPetFeedback: api.sendPetFeedback,
+}));
 vi.mock("../modules/app/windowApi", () => ({
   exitApp: vi.fn(),
+  hidePetAction: api.hidePetAction,
   hidePetWindow: vi.fn(),
-  setPetWindowExpanded: vi.fn(),
-  showMainWindow: vi.fn(),
+  markPetActionReady: api.markPetActionReady,
+  showPetAction: api.showPetAction,
+  showMainWindow: api.showMainWindow,
 }));
 
 vi.mock("../components/notes/NotesLayout", () => ({
@@ -62,7 +78,28 @@ vi.mock("../components/capture/CaptureOverlay", () => ({
     props.open ? <button onClick={() => void props.onSubmit("新灵感")}>确认收下</button> : null
   ),
 }));
-vi.mock("../components/search/SearchOverlay", () => ({ SearchOverlay: () => null }));
+vi.mock("../components/search/SearchOverlay", () => ({
+  SearchOverlay: (props: {
+    open: boolean;
+    onOpenResult: (result: {
+      note: typeof newNote;
+      score: number;
+      matchReason: "原文命中";
+      snippet: string;
+    }) => void;
+  }) => props.open ? (
+    <button
+      onClick={() => props.onOpenResult({
+        note: newNote,
+        score: 1,
+        matchReason: "原文命中",
+        snippet: newNote.rawText
+      })}
+    >
+      打开搜索结果
+    </button>
+  ) : null
+}));
 vi.mock("../components/ui/Toast", () => ({ Toast: ({ message }: { message: string | null }) => <div>{message}</div> }));
 
 import App from "./App";
@@ -74,9 +111,16 @@ describe("MainInboxApp", () => {
     api.createNote.mockReset();
     api.deleteNote.mockReset();
     api.listNotes.mockReset();
+    api.listenToNotesChanged.mockReset();
+    api.notesChangedListener = undefined;
+    api.listenToNotesChanged.mockImplementation(async (listener: () => void) => {
+      api.notesChangedListener = listener;
+      return vi.fn();
+    });
     api.restoreNote.mockReset();
     api.searchNotes.mockReset();
     api.toggleFavorite.mockReset();
+    api.showPetAction.mockReset();
     api.listNotes.mockImplementation(async () => api.created ? [newNote] : []);
     api.searchNotes.mockResolvedValue([]);
   });
@@ -108,6 +152,27 @@ describe("MainInboxApp", () => {
     expect(screen.getByRole("button", { name: "确认收下" })).toBeInTheDocument();
   });
 
+  it("独立窗口写入后通过跨窗口事件立即刷新纸条箱", async () => {
+    render(<App />);
+
+    expect(screen.queryByText("新灵感")).not.toBeInTheDocument();
+    await waitFor(() => expect(api.notesChangedListener).toBeDefined());
+    await act(async () => {
+      await new Promise((resolve) => window.setTimeout(resolve, 160));
+    });
+    api.listNotes.mockClear();
+
+    api.created = true;
+    await act(async () => {
+      api.notesChangedListener?.();
+      await new Promise((resolve) => window.setTimeout(resolve, 0));
+    });
+
+    expect(api.listNotes).toHaveBeenCalled();
+    expect(await screen.findByText("新灵感")).toBeInTheDocument();
+    expect(screen.getByText("all:1")).toBeInTheDocument();
+  });
+
   it("收藏、移入回收站和恢复后刷新纸条箱", async () => {
     api.toggleFavorite.mockResolvedValue({ ...newNote, isFavorite: true });
     api.deleteNote.mockResolvedValue(undefined);
@@ -125,5 +190,137 @@ describe("MainInboxApp", () => {
     await waitFor(() => expect(api.restoreNote).toHaveBeenCalledWith("new-note"));
     expect(screen.getByText("纸条已恢复")).toBeInTheDocument();
     expect(api.listNotes).toHaveBeenCalled();
+  });
+});
+
+describe("PetDesktopApp", () => {
+  beforeEach(() => {
+    window.history.replaceState({}, "", "/?window=pet");
+    api.listNotes.mockReset();
+    api.listenToNotesChanged.mockReset();
+    api.notesChangedListener = undefined;
+    api.feedbackListener = undefined;
+    api.searchNotes.mockReset();
+    api.searchNotes.mockResolvedValue([]);
+    api.showPetAction.mockReset();
+    api.showPetAction.mockResolvedValue(undefined);
+    api.listenToNotesChanged.mockImplementation(async (listener: () => void) => {
+      api.notesChangedListener = listener;
+      return vi.fn();
+    });
+    api.listenToPetFeedback.mockImplementation(async (listener: (feedback: { kind: string }) => void) => {
+      api.feedbackListener = listener;
+      return vi.fn();
+    });
+  });
+
+  it("收到跨窗口纸条变更后立即刷新今日计数", async () => {
+    api.listNotes
+      .mockResolvedValueOnce(Array.from({ length: 4 }, () => newNote))
+      .mockResolvedValue(Array.from({ length: 5 }, () => newNote));
+    render(<App />);
+
+    expect(await screen.findByText("今天已收下4张纸条。")).toBeInTheDocument();
+    await waitFor(() => expect(api.notesChangedListener).toBeDefined());
+    await act(async () => {
+      api.notesChangedListener?.();
+    });
+
+    expect(await screen.findByText("今天已收下5张纸条。")).toBeInTheDocument();
+  });
+
+  it("右键点击猫猫时显示产品自绘菜单且不直接打开交互窗口", async () => {
+    api.listNotes.mockResolvedValue([]);
+    render(<App />);
+    const pet = await screen.findByRole("button", { name: "黑猫桌宠" });
+
+    fireEvent.contextMenu(pet);
+    expect(screen.getByRole("button", { name: "打开纸条箱" })).toBeInTheDocument();
+    expect(api.showPetAction).not.toHaveBeenCalled();
+  });
+
+  it("点击猫猫时打开独立喂猫猫窗口", async () => {
+    api.listNotes.mockResolvedValue([]);
+    render(<App />);
+
+    const pet = await screen.findByRole("button", { name: "黑猫桌宠" });
+    Object.defineProperty(pet, "setPointerCapture", { value: vi.fn() });
+    fireEvent.pointerDown(pet, { button: 0, pointerId: 1, screenX: 100, screenY: 100 });
+    fireEvent.pointerUp(pet, { button: 0, pointerId: 1, screenX: 100, screenY: 100 });
+    expect(api.showPetAction).toHaveBeenCalledWith("capture");
+  });
+});
+
+describe("PetActionApp", () => {
+  beforeEach(() => {
+    window.history.replaceState({}, "", "/?window=pet-action&mode=capture");
+    api.createNote.mockReset();
+    api.createNote.mockResolvedValue(newNote);
+    api.hidePetAction.mockReset();
+    api.hidePetAction.mockResolvedValue(undefined);
+    api.markPetActionReady.mockReset();
+    api.markPetActionReady.mockResolvedValue(undefined);
+    api.sendPetFeedback.mockReset();
+    api.sendPetFeedback.mockResolvedValue(undefined);
+    api.showMainWindow.mockReset();
+    api.showMainWindow.mockResolvedValue(undefined);
+  });
+
+  it("在独立窗口完成喂猫猫后发送反馈并隐藏窗口", async () => {
+    render(<App />);
+    await waitFor(() => expect(api.markPetActionReady).toHaveBeenCalledWith("capture"));
+
+    await userEvent.click(await screen.findByRole("button", { name: "确认收下" }));
+
+    expect(api.createNote).toHaveBeenCalledWith({ rawText: "新灵感", source: "quick_capture" });
+    expect(api.sendPetFeedback).toHaveBeenCalledWith({ kind: "received" });
+    expect(api.hidePetAction).toHaveBeenCalledOnce();
+  });
+
+  it("反馈事件发送失败时仍按保存成功关闭窗口", async () => {
+    api.sendPetFeedback.mockRejectedValueOnce(new Error("pet feedback unavailable"));
+    render(<App />);
+    await waitFor(() => expect(api.markPetActionReady).toHaveBeenCalledWith("capture"));
+
+    await userEvent.click(await screen.findByRole("button", { name: "确认收下" }));
+
+    expect(api.createNote).toHaveBeenCalledWith({ rawText: "新灵感", source: "quick_capture" });
+    await waitFor(() => expect(api.hidePetAction).toHaveBeenCalledOnce());
+    expect(screen.queryByText("保存失败了，再试一次吧。")).not.toBeInTheDocument();
+  });
+
+  it("直接根据窗口 URL 渲染模式并在内容挂载后报告 ready", async () => {
+    render(<App />);
+
+    expect(await screen.findByRole("button", { name: "确认收下" })).toBeInTheDocument();
+    expect(api.markPetActionReady).toHaveBeenCalledWith("capture");
+  });
+
+  it("焦点不在输入框时也能用 Escape 关闭交互窗口", async () => {
+    render(<App />);
+    const submit = await screen.findByRole("button", { name: "确认收下" });
+    submit.focus();
+
+    fireEvent.keyDown(submit, { key: "Escape" });
+
+    expect(api.hidePetAction).toHaveBeenCalledOnce();
+  });
+
+  it("打开搜索结果前等待交互窗口完成关闭", async () => {
+    window.history.replaceState({}, "", "/?window=pet-action&mode=search");
+    api.sendPetFeedback.mockRejectedValueOnce(new Error("pet feedback unavailable"));
+    let finishClosing: (() => void) | undefined;
+    api.hidePetAction.mockImplementation(() => new Promise<void>((resolve) => {
+      finishClosing = resolve;
+    }));
+    render(<App />);
+
+    await userEvent.click(await screen.findByRole("button", { name: "打开搜索结果" }));
+
+    expect(api.hidePetAction).toHaveBeenCalledOnce();
+    expect(api.showMainWindow).not.toHaveBeenCalled();
+
+    finishClosing?.();
+    await waitFor(() => expect(api.showMainWindow).toHaveBeenCalledOnce());
   });
 });

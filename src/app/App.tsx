@@ -4,9 +4,11 @@ import { NotesLayout } from "../components/notes/NotesLayout";
 import { PetWidget } from "../components/pet/PetWidget";
 import { SearchOverlay } from "../components/search/SearchOverlay";
 import { Toast } from "../components/ui/Toast";
-import { exitApp, hidePetWindow, setPetWindowExpanded, showMainWindow } from "../modules/app/windowApi";
+import { exitApp, hidePetAction, hidePetWindow, markPetActionReady, showMainWindow, showPetAction, type PetActionMode } from "../modules/app/windowApi";
 import { createNote, deleteNote, listNotes, restoreNote, toggleFavorite } from "../modules/notes/noteApi";
+import { listenToNotesChanged } from "../modules/notes/noteEvents";
 import type { Note, NoteFilter } from "../modules/notes/noteTypes";
+import { listenToPetFeedback, sendPetFeedback, type PetFeedback } from "../modules/pet/petActionEvents";
 import { bubbleMessage } from "../modules/pet/petPresenter";
 import { searchNotes } from "../modules/search/searchApi";
 import type { SearchResult } from "../modules/search/searchTypes";
@@ -18,6 +20,15 @@ const FILTER_TITLES: Record<NoteFilter, string> = {
   favorite: "收藏",
   trash: "回收站"
 };
+
+async function reportPetFeedback(feedback: PetFeedback) {
+  try {
+    await sendPetFeedback(feedback);
+  } catch {
+    // Feedback only drives the desktop pet bubble; it must not affect the
+    // primary capture/search flow.
+  }
+}
 
 const EMPTY_COUNTS: Record<NoteFilter, number> = {
   all: 0,
@@ -33,6 +44,10 @@ export default function App() {
 
   if (windowMode === "pet") {
     return <PetDesktopApp />;
+  }
+  if (windowMode === "pet-action") {
+    const mode = searchParams.get("mode") === "search" ? "search" : "capture";
+    return <PetActionApp mode={mode} />;
   }
 
   return <MainInboxApp />;
@@ -90,6 +105,33 @@ function MainInboxApp() {
     setSelectedNote((current) => nextNotes.find((note) => note.id === current?.id) ?? nextNotes[0] ?? null);
   }, [filter, query]);
 
+  const refreshListRef = useRef(refreshList);
+  const refreshCountsRef = useRef(refreshCounts);
+  refreshListRef.current = refreshList;
+  refreshCountsRef.current = refreshCounts;
+
+  useEffect(() => {
+    let disposed = false;
+    let unlisten: (() => void) | undefined;
+    void listenToNotesChanged(() => {
+      void Promise.all([refreshListRef.current(), refreshCountsRef.current()]);
+    })
+      .then((stopListening) => {
+        if (disposed) {
+          stopListening();
+        } else {
+          unlisten = stopListening;
+        }
+      })
+      .catch(() => {
+        console.debug("浏览器模式不支持 Tauri 跨窗口事件，跳过 notes-changed 订阅。");
+      });
+    return () => {
+      disposed = true;
+      unlisten?.();
+    };
+  }, []);
+
   useEffect(() => {
     const timeout = window.setTimeout(() => {
       void refreshList();
@@ -100,22 +142,6 @@ function MainInboxApp() {
   useEffect(() => {
     void refreshCounts();
   }, [refreshCounts, notes.length]);
-
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      const mod = event.metaKey || event.ctrlKey;
-      if (mod && event.shiftKey && event.key.toLowerCase() === "i") {
-        event.preventDefault();
-        setCaptureOpen(true);
-      }
-      if (mod && event.shiftKey && event.key.toLowerCase() === "k") {
-        event.preventDefault();
-        setSearchOpen(true);
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
 
   const listTitle = query.trim() ? "搜索结果" : FILTER_TITLES[filter];
   const listSubtitle = query.trim() ? `猫猫按原文命中、字符相似和时间排序` : "按创建时间倒序排列";
@@ -211,23 +237,23 @@ function MainInboxApp() {
 }
 
 function PetDesktopApp() {
-  const [captureOpen, setCaptureOpen] = useState(false);
-  const [searchOpen, setSearchOpen] = useState(false);
-  const [query, setQuery] = useState("");
-  const [searchResults, setSearchResults] = useState<SearchResult[]>([]);
   const [bubble, setBubble] = useState<string | null>(null);
   const [todayCount, setTodayCount] = useState(0);
-  const [toast, setToast] = useState<string | null>(null);
   const bubbleTimer = useRef<number | null>(null);
-  const toastTimer = useRef<number | null>(null);
 
   useEffect(() => {
     document.body.dataset.window = "pet";
+    const preventNativeMenu = (event: MouseEvent) => event.preventDefault();
+    document.addEventListener("contextmenu", preventNativeMenu);
     return () => {
+      document.removeEventListener("contextmenu", preventNativeMenu);
       delete document.body.dataset.window;
     };
   }, []);
 
+  // NOTE: keep the dependency array empty to avoid re-triggering the
+  // notes-changed event listener effect — a new refreshTodayCount reference
+  // would cause unlisten → re-listen and a brief count-stale window.
   const refreshTodayCount = useCallback(async () => {
     const todayNotes = await listNotes({ filter: "today" });
     setTodayCount(todayNotes.length);
@@ -240,8 +266,26 @@ function PetDesktopApp() {
   }, [refreshTodayCount]);
 
   useEffect(() => {
-    void setPetWindowExpanded(captureOpen || searchOpen);
-  }, [captureOpen, searchOpen]);
+    let disposed = false;
+    let unlisten: (() => void) | undefined;
+    void listenToNotesChanged(() => {
+      void refreshTodayCount();
+    })
+      .then((stopListening) => {
+        if (disposed) {
+          stopListening();
+        } else {
+          unlisten = stopListening;
+        }
+      })
+      .catch(() => {
+        console.debug("浏览器模式不支持 Tauri 跨窗口事件，跳过 notes-changed 订阅。");
+      });
+    return () => {
+      disposed = true;
+      unlisten?.();
+    };
+  }, [refreshTodayCount]);
 
   const flashBubble = useCallback((message: string) => {
     setBubble(message);
@@ -249,67 +293,29 @@ function PetDesktopApp() {
     bubbleTimer.current = window.setTimeout(() => setBubble(null), 2800);
   }, []);
 
-  const flashToast = useCallback((message: string) => {
-    setToast(message);
-    if (toastTimer.current) window.clearTimeout(toastTimer.current);
-    toastTimer.current = window.setTimeout(() => setToast(null), 1800);
-  }, []);
-
   useEffect(() => {
-    const cleanQuery = query.trim();
-    if (!cleanQuery) {
-      setSearchResults([]);
-      return;
-    }
-
-    const timeout = window.setTimeout(async () => {
-      const results = await searchNotes({ query: cleanQuery, limit: 8 });
-      setSearchResults(results);
-      flashBubble(results.length ? bubbleMessage("found", results.length) : bubbleMessage("miss"));
-    }, 120);
-
-    return () => window.clearTimeout(timeout);
-  }, [flashBubble, query]);
-
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      const mod = event.metaKey || event.ctrlKey;
-      if (mod && event.shiftKey && event.key.toLowerCase() === "i") {
-        event.preventDefault();
-        setCaptureOpen(true);
+    let disposed = false;
+    let unlisten: (() => void) | undefined;
+    void listenToPetFeedback((feedback) => {
+      if (feedback.kind === "received") flashBubble(bubbleMessage("received"));
+      if (feedback.kind === "error") flashBubble(bubbleMessage("error"));
+      if (feedback.kind === "found") {
+        flashBubble(feedback.count ? bubbleMessage("found", feedback.count) : bubbleMessage("miss"));
       }
-      if (mod && event.shiftKey && event.key.toLowerCase() === "k") {
-        event.preventDefault();
-        setSearchOpen(true);
-      }
+      if (feedback.kind === "preview") flashBubble(feedback.text.slice(0, 18));
+    })
+      .then((stopListening) => {
+        if (disposed) stopListening();
+        else unlisten = stopListening;
+      })
+      .catch(() => {
+        console.debug("浏览器模式不支持 Tauri 跨窗口事件，跳过 pet-feedback 订阅。");
+      });
+    return () => {
+      disposed = true;
+      unlisten?.();
     };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
-
-  async function handleCreate(rawText: string) {
-    if (!rawText.trim()) {
-      flashBubble(bubbleMessage("empty"));
-      return;
-    }
-
-    try {
-      await createNote({ rawText, source: "quick_capture" });
-      setTodayCount((current) => current + 1);
-      setCaptureOpen(false);
-      flashBubble(bubbleMessage("received"));
-      flashToast("收到了");
-    } catch {
-      flashBubble(bubbleMessage("error"));
-    }
-  }
-
-  function handleOpenResult(result: SearchResult) {
-    setSearchOpen(false);
-    setQuery("");
-    void showMainWindow();
-    flashBubble(result.note.rawText.slice(0, 18));
-  }
+  }, [flashBubble]);
 
   const defaultBubble = todayCount > 0
     ? todayCount < 10
@@ -324,20 +330,109 @@ function PetDesktopApp() {
       <PetWidget
         visible
         bubble={bubble ?? defaultBubble}
-        onCapture={() => setCaptureOpen(true)}
-        onSearch={() => setSearchOpen(true)}
+        onCapture={() => void showPetAction("capture")}
+        onSearch={() => void showPetAction("search")}
         onOpenInbox={() => void showMainWindow()}
         onHide={() => void hidePetWindow()}
         onExit={() => void exitApp()}
       />
-      <CaptureOverlay open={captureOpen} onClose={() => setCaptureOpen(false)} onSubmit={handleCreate} />
+    </main>
+  );
+}
+
+function PetActionApp({ mode }: { mode: PetActionMode }) {
+  const [query, setQuery] = useState("");
+  const [searchResults, setSearchResults] = useState<SearchResult[]>([]);
+  const [toast, setToast] = useState<string | null>(null);
+  const [focusRequest, setFocusRequest] = useState(0);
+
+  useEffect(() => {
+    document.body.dataset.window = "pet-action";
+    const preventNativeMenu = (event: MouseEvent) => event.preventDefault();
+    const focusInputAfterNativeWindowFocus = () => {
+      setFocusRequest((request) => request + 1);
+    };
+    document.addEventListener("contextmenu", preventNativeMenu);
+    window.addEventListener("focus", focusInputAfterNativeWindowFocus);
+    void markPetActionReady(mode);
+    return () => {
+      document.removeEventListener("contextmenu", preventNativeMenu);
+      window.removeEventListener("focus", focusInputAfterNativeWindowFocus);
+      delete document.body.dataset.window;
+    };
+  }, [mode]);
+
+  useEffect(() => {
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      event.stopPropagation();
+      void closeAction();
+    };
+    window.addEventListener("keydown", closeOnEscape, true);
+    return () => window.removeEventListener("keydown", closeOnEscape, true);
+  }, []);
+
+  useEffect(() => {
+    if (mode !== "search") return;
+    const cleanQuery = query.trim();
+    if (!cleanQuery) {
+      setSearchResults([]);
+      return;
+    }
+
+    const timeout = window.setTimeout(async () => {
+      const results = await searchNotes({ query: cleanQuery, limit: 8 });
+      setSearchResults(results);
+      void reportPetFeedback({ kind: "found", count: results.length });
+    }, 120);
+    return () => window.clearTimeout(timeout);
+  }, [mode, query]);
+
+  function closeAction(): Promise<void> {
+    return hidePetAction();
+  }
+
+  async function handleCreate(rawText: string) {
+    if (!rawText.trim()) {
+      setToast(bubbleMessage("empty"));
+      return;
+    }
+    try {
+      await createNote({ rawText, source: "quick_capture" });
+    } catch {
+      setToast("保存失败了，再试一次吧。");
+      void reportPetFeedback({ kind: "error" });
+      return;
+    }
+    void reportPetFeedback({ kind: "received" });
+    await closeAction();
+  }
+
+  async function handleOpenResult(result: SearchResult) {
+    void reportPetFeedback({ kind: "preview", text: result.note.rawText });
+    await closeAction();
+    await showMainWindow();
+  }
+
+  return (
+    <main className="pet-action-root">
+      <CaptureOverlay
+        open={mode === "capture"}
+        onClose={closeAction}
+        onSubmit={handleCreate}
+        focusOnOpen={false}
+        focusRequest={focusRequest}
+      />
       <SearchOverlay
-        open={searchOpen}
+        open={mode === "search"}
         initialQuery={query}
         results={searchResults}
-        onClose={() => setSearchOpen(false)}
+        onClose={closeAction}
         onQueryChange={setQuery}
-        onOpenResult={handleOpenResult}
+        onOpenResult={(result) => void handleOpenResult(result)}
+        focusOnOpen={false}
+        focusRequest={focusRequest}
       />
       <Toast message={toast} />
     </main>

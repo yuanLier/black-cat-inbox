@@ -11,9 +11,20 @@ type SearchOverlayProps = {
   onClose: () => void;
   onQueryChange: (query: string) => void;
   onOpenResult: (result: SearchResult) => void;
+  focusOnOpen?: boolean;
+  focusRequest?: number;
 };
 
-export function SearchOverlay({ open, initialQuery, results, onClose, onQueryChange, onOpenResult }: SearchOverlayProps) {
+export function SearchOverlay({
+  open,
+  initialQuery,
+  results,
+  onClose,
+  onQueryChange,
+  onOpenResult,
+  focusOnOpen = true,
+  focusRequest = 0
+}: SearchOverlayProps) {
   const [query, setQuery] = useState(initialQuery);
   const [selectedIndex, setSelectedIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -22,9 +33,16 @@ export function SearchOverlay({ open, initialQuery, results, onClose, onQueryCha
     if (open) {
       setQuery(initialQuery);
       setSelectedIndex(0);
-      requestAnimationFrame(() => inputRef.current?.focus());
+      if (focusOnOpen) {
+        requestAnimationFrame(() => inputRef.current?.focus());
+      }
     }
-  }, [initialQuery, open]);
+  }, [focusOnOpen, initialQuery, open]);
+
+  useEffect(() => {
+    if (!open || focusRequest <= 0) return;
+    requestAnimationFrame(() => inputRef.current?.focus());
+  }, [focusRequest, open]);
 
   useEffect(() => {
     if (!open) return;

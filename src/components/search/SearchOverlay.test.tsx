@@ -37,6 +37,27 @@ describe("SearchOverlay", () => {
     expect(screen.getByPlaceholderText("想找哪张纸条？猫猫帮你看看～")).toBeDefined();
   });
 
+  it("can defer focus until the native window reports focus", async () => {
+    const commonProps = {
+      open: true,
+      initialQuery: "",
+      results: [],
+      onClose: vi.fn(),
+      onQueryChange: vi.fn(),
+      onOpenResult: vi.fn(),
+      focusOnOpen: false,
+    };
+    const { rerender } = render(
+      <SearchOverlay {...commonProps} focusRequest={0} />,
+    );
+    const input = screen.getByPlaceholderText("想找哪张纸条？猫猫帮你看看～");
+    expect(input).not.toHaveFocus();
+
+    rerender(<SearchOverlay {...commonProps} focusRequest={1} />);
+
+    await waitFor(() => expect(input).toHaveFocus());
+  });
+
   it("closes on Escape", async () => {
     const onClose = vi.fn();
     render(
