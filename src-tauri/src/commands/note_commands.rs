@@ -4,12 +4,28 @@ use crate::core::note_repository::{
     toggle_favorite as repo_toggle_favorite, CreateNoteInput, GetNoteInput, ListNotesInput, Note,
 };
 use crate::db::AppState;
-use tauri::State;
+use tauri::{AppHandle, Emitter, State};
+
+const NOTES_CHANGED_EVENT: &str = "notes-changed";
+
+fn emit_notes_changed(app: &AppHandle) {
+    if let Err(error) = app.emit(NOTES_CHANGED_EVENT, ()) {
+        eprintln!("failed to emit notes changed event: {error}");
+    }
+}
 
 #[tauri::command]
-pub fn create_note(state: State<'_, AppState>, input: CreateNoteInput) -> Result<Note, String> {
-    let mut conn = state.conn.lock().map_err(|error| error.to_string())?;
-    repo_create_note(&mut conn, input)
+pub fn create_note(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    input: CreateNoteInput,
+) -> Result<Note, String> {
+    let note = {
+        let mut conn = state.conn.lock().map_err(|error| error.to_string())?;
+        repo_create_note(&mut conn, input)?
+    };
+    emit_notes_changed(&app);
+    Ok(note)
 }
 
 #[tauri::command]
@@ -25,19 +41,43 @@ pub fn get_note(state: State<'_, AppState>, input: GetNoteInput) -> Result<Note,
 }
 
 #[tauri::command]
-pub fn toggle_favorite(state: State<'_, AppState>, input: GetNoteInput) -> Result<Note, String> {
-    let conn = state.conn.lock().map_err(|error| error.to_string())?;
-    repo_toggle_favorite(&conn, &input.id)
+pub fn toggle_favorite(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    input: GetNoteInput,
+) -> Result<Note, String> {
+    let note = {
+        let conn = state.conn.lock().map_err(|error| error.to_string())?;
+        repo_toggle_favorite(&conn, &input.id)?
+    };
+    emit_notes_changed(&app);
+    Ok(note)
 }
 
 #[tauri::command]
-pub fn delete_note(state: State<'_, AppState>, input: GetNoteInput) -> Result<(), String> {
-    let conn = state.conn.lock().map_err(|error| error.to_string())?;
-    repo_delete_note(&conn, &input.id)
+pub fn delete_note(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    input: GetNoteInput,
+) -> Result<(), String> {
+    {
+        let conn = state.conn.lock().map_err(|error| error.to_string())?;
+        repo_delete_note(&conn, &input.id)?;
+    }
+    emit_notes_changed(&app);
+    Ok(())
 }
 
 #[tauri::command]
-pub fn restore_note(state: State<'_, AppState>, input: GetNoteInput) -> Result<(), String> {
-    let conn = state.conn.lock().map_err(|error| error.to_string())?;
-    repo_restore_note(&conn, &input.id)
+pub fn restore_note(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    input: GetNoteInput,
+) -> Result<(), String> {
+    {
+        let conn = state.conn.lock().map_err(|error| error.to_string())?;
+        repo_restore_note(&conn, &input.id)?;
+    }
+    emit_notes_changed(&app);
+    Ok(())
 }

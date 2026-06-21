@@ -1,4 +1,4 @@
-use chrono::{Duration, Utc};
+use chrono::{DateTime, Duration, Local, Utc};
 use rusqlite::{params, Connection, OptionalExtension, Row};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -140,12 +140,7 @@ pub fn list_notes(conn: &Connection, input: ListNotesInput) -> Result<Vec<Note>,
     let offset = input.offset.unwrap_or(0).max(0);
 
     let now = Utc::now();
-    let today = now
-        .date_naive()
-        .and_hms_opt(0, 0, 0)
-        .unwrap()
-        .and_utc()
-        .to_rfc3339();
+    let today = local_today_start_utc().to_rfc3339();
     let week = (now - Duration::days(7)).to_rfc3339();
 
     let (where_sql, cutoff) = match filter {
@@ -175,6 +170,16 @@ pub fn list_notes(conn: &Connection, input: ListNotesInput) -> Result<Vec<Note>,
     };
 
     Ok(notes)
+}
+
+fn local_today_start_utc() -> DateTime<Utc> {
+    let local_now = Local::now();
+    let local_midnight = local_now.date_naive().and_hms_opt(0, 0, 0).unwrap();
+    local_midnight
+        .and_local_timezone(Local)
+        .earliest()
+        .unwrap_or(local_now)
+        .with_timezone(&Utc)
 }
 
 pub fn get_note(conn: &Connection, id: &str) -> Result<Note, String> {
@@ -287,6 +292,15 @@ mod tests {
         .unwrap()
     }
 
+    fn insert_note_at(conn: &Connection, id: &str, raw_text: &str, created_at: &str) {
+        conn.execute(
+            "INSERT INTO notes (id, created_at, updated_at, raw_text, source, digest_status)
+             VALUES (?1, ?2, ?2, ?3, 'quick_capture', 'undigested')",
+            params![id, created_at, raw_text],
+        )
+        .unwrap();
+    }
+
     #[test]
     fn create_and_read_note() {
         let mut conn = setup();
@@ -352,6 +366,43 @@ mod tests {
         )
         .unwrap();
         assert_eq!(today.len(), 2);
+    }
+
+    #[test]
+    fn today_filter_uses_the_system_local_day_boundary() {
+        let conn = setup();
+        let local_day_start = local_today_start_utc();
+        let after_local_midnight = (local_day_start + Duration::hours(1)).to_rfc3339();
+        let before_local_midnight = (local_day_start - Duration::minutes(1)).to_rfc3339();
+        insert_note_at(
+            &conn,
+            "local-today-early",
+            "本地今天凌晨的纸条",
+            &after_local_midnight,
+        );
+        insert_note_at(
+            &conn,
+            "local-yesterday-late",
+            "本地昨天深夜的纸条",
+            &before_local_midnight,
+        );
+
+        let today = list_notes(
+            &conn,
+            ListNotesInput {
+                filter: Some(NoteFilter::Today),
+                limit: None,
+                offset: None,
+            },
+        )
+        .unwrap();
+
+        assert!(today
+            .iter()
+            .any(|note| note.raw_text == "本地今天凌晨的纸条"));
+        assert!(!today
+            .iter()
+            .any(|note| note.raw_text == "本地昨天深夜的纸条"));
     }
 
     #[test]
