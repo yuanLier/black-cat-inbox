@@ -1,5 +1,12 @@
 use tauri::{AppHandle, Manager};
 
+#[cfg(target_os = "macos")]
+use super::macos::{
+    advance_pet_action_session, cancel_pet_action_reveal, create_pet_action_window,
+    ensure_pet_action_session_context, mark_pet_action_focused, next_pet_action_session_label,
+    position_pet_action_native, reset_pet_action_focus_tracking, reveal_pet_action,
+    set_pet_action_session, should_close_focused_pet_action,
+};
 use super::*;
 
 pub(super) fn show_with_anchor(
@@ -15,7 +22,7 @@ pub(super) fn show_with_anchor(
     }
 
     #[cfg(target_os = "macos")]
-    PET_ACTION_HAS_FOCUS.store(false, Ordering::SeqCst);
+    reset_pet_action_focus_tracking();
 
     let existing_label = ACTIVE_PET_ACTION_LABEL
         .lock()
@@ -24,8 +31,8 @@ pub(super) fn show_with_anchor(
     if let Some(existing_label) = existing_label {
         #[cfg(target_os = "macos")]
         {
-            PET_ACTION_REVEAL_REQUESTED.store(false, Ordering::SeqCst);
-            PET_ACTION_SESSION.fetch_add(1, Ordering::SeqCst);
+            cancel_pet_action_reveal();
+            advance_pet_action_session();
         }
         if let Some(existing) = app.get_webview_window(&existing_label) {
             existing.hide().map_err(|error| error.to_string())?;
@@ -34,18 +41,7 @@ pub(super) fn show_with_anchor(
     }
 
     #[cfg(target_os = "macos")]
-    {
-        let context = PET_ACTION_SESSION_CONTEXT
-            .lock()
-            .map_err(|error| error.to_string())?;
-        if context.is_none() {
-            drop(context);
-            let captured = capture_pet_action_session_context(&app)?;
-            *PET_ACTION_SESSION_CONTEXT
-                .lock()
-                .map_err(|error| error.to_string())? = Some(captured);
-        }
-    }
+    ensure_pet_action_session_context(&app)?;
 
     {
         let mut lifecycle = PET_ACTION_LIFECYCLE
@@ -75,7 +71,7 @@ pub(super) fn show_with_anchor(
         }
     };
     #[cfg(target_os = "macos")]
-    PET_ACTION_SESSION.store(session, Ordering::SeqCst);
+    set_pet_action_session(session);
     *ACTIVE_PET_ACTION_LABEL
         .lock()
         .map_err(|error| error.to_string())? = Some(action_label.clone());
@@ -87,8 +83,8 @@ pub(super) fn show_with_anchor(
     #[cfg(target_os = "macos")]
     {
         if let Err(error) = position_pet_action_native(&app, &action, anchor) {
-            PET_ACTION_REVEAL_REQUESTED.store(false, Ordering::SeqCst);
-            PET_ACTION_SESSION.fetch_add(1, Ordering::SeqCst);
+            cancel_pet_action_reveal();
+            advance_pet_action_session();
             *ACTIVE_PET_ACTION_LABEL
                 .lock()
                 .map_err(|lock_error| lock_error.to_string())? = None;
@@ -203,9 +199,9 @@ pub(super) fn hide_by_label(app: AppHandle, window_label: &str) -> Result<(), St
     };
     #[cfg(target_os = "macos")]
     {
-        PET_ACTION_REVEAL_REQUESTED.store(false, Ordering::SeqCst);
-        PET_ACTION_HAS_FOCUS.store(false, Ordering::SeqCst);
-        PET_ACTION_SESSION.fetch_add(1, Ordering::SeqCst);
+        cancel_pet_action_reveal();
+        reset_pet_action_focus_tracking();
+        advance_pet_action_session();
     }
     PET_ACTION_LIFECYCLE
         .lock()
@@ -234,14 +230,13 @@ pub(super) fn handle_focus_changed(window_label: &str, focused: bool) -> bool {
     #[cfg(target_os = "macos")]
     {
         if focused {
-            PET_ACTION_HAS_FOCUS.store(true, Ordering::SeqCst);
+            mark_pet_action_focused();
             if let Ok(mut lifecycle) = PET_ACTION_LIFECYCLE.lock() {
                 lifecycle.focus();
             }
             return false;
         }
-        return PET_ACTION_HAS_FOCUS.swap(false, Ordering::SeqCst)
-            && PET_ACTION_REVEAL_REQUESTED.load(Ordering::SeqCst);
+        return should_close_focused_pet_action();
     }
     #[cfg(not(target_os = "macos"))]
     {
