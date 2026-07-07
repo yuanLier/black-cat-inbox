@@ -24,9 +24,10 @@ function renderLayout(overrides: Partial<Parameters<typeof NotesLayout>[0]> = {}
       counts={counts}
       listTitle="全部纸条"
       listSubtitle="按创建时间倒序排列"
-      tagWorkbench={null}
+      organizationWorkbench={null}
       onFilterChange={vi.fn()}
       onOpenTagWorkbench={vi.fn()}
+      onOpenTopicWorkbench={vi.fn()}
       onQueryChange={vi.fn()}
       onOpenCapture={vi.fn()}
       onOpenSearch={vi.fn()}
@@ -76,16 +77,19 @@ describe("NotesLayout", () => {
         { id: "tag-video", name: "视频", createdAt: "2026-07-08T00:00:00Z", updatedAt: "2026-07-08T00:00:00Z", noteCount: 3 },
         { id: "tag-book", name: "读书", createdAt: "2026-07-08T00:00:00Z", updatedAt: "2026-07-08T00:00:00Z", noteCount: 1 },
       ],
-      tagWorkbench: {
+      organizationWorkbench: {
+        kind: "tags",
         query: "",
-        selectedTagId: null,
-        untaggedCount: 2,
-        tags: [
+        selectedId: null,
+        virtualLabel: "未打标",
+        virtualCount: 2,
+        searchPlaceholder: "搜索标签",
+        items: [
           { id: "tag-video", name: "视频", createdAt: "2026-07-08T00:00:00Z", updatedAt: "2026-07-08T00:00:00Z", noteCount: 3 },
           { id: "tag-book", name: "读书", createdAt: "2026-07-08T00:00:00Z", updatedAt: "2026-07-08T00:00:00Z", noteCount: 1 },
         ],
         onQueryChange: onTagQueryChange,
-        onSelectTag,
+        onSelectItem: onSelectTag,
       },
     });
 
@@ -97,5 +101,40 @@ describe("NotesLayout", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "视频 3" }));
     expect(onSelectTag).toHaveBeenCalledWith("tag-video");
+  });
+
+  it("renders and filters the topic workbench panel", async () => {
+    const onTopicQueryChange = vi.fn();
+    const onSelectTopic = vi.fn();
+    renderLayout({
+      activeView: "topics",
+      listTitle: "未归类",
+      listSubtitle: "主题工作台 · 4 张日常纸条",
+      topics: [
+        { id: "topic-product", name: "产品", createdAt: "2026-07-08T00:00:00Z", updatedAt: "2026-07-08T00:00:00Z", noteCount: 5 },
+      ],
+      organizationWorkbench: {
+        kind: "topics",
+        query: "",
+        selectedId: null,
+        virtualLabel: "未归类",
+        virtualCount: 4,
+        searchPlaceholder: "搜索主题",
+        items: [
+          { id: "topic-product", name: "产品", createdAt: "2026-07-08T00:00:00Z", updatedAt: "2026-07-08T00:00:00Z", noteCount: 5 },
+        ],
+        onQueryChange: onTopicQueryChange,
+        onSelectItem: onSelectTopic,
+      },
+    });
+
+    await userEvent.type(screen.getByPlaceholderText("搜索主题"), "产");
+    expect(onTopicQueryChange).toHaveBeenCalledWith("产");
+
+    await userEvent.click(screen.getByRole("button", { name: "未归类 4" }));
+    expect(onSelectTopic).toHaveBeenCalledWith(null);
+
+    await userEvent.click(screen.getByRole("button", { name: "产品 5" }));
+    expect(onSelectTopic).toHaveBeenCalledWith("topic-product");
   });
 });

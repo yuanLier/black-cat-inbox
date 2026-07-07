@@ -9,13 +9,16 @@ import { NotesList } from "./NotesList";
 import { NotesSidebar, type SidebarView } from "./NotesSidebar";
 import appIconUrl from "../../assets/petbox-app-icon.svg";
 
-type TagWorkbenchState = {
+type OrganizationWorkbenchState = {
+  kind: "tags" | "topics";
   query: string;
-  selectedTagId: string | null;
-  untaggedCount: number;
-  tags: TagWithCount[];
+  selectedId: string | null;
+  virtualLabel: string;
+  virtualCount: number;
+  searchPlaceholder: string;
+  items: Array<{ id: string; name: string; noteCount: number; createdAt?: string; updatedAt?: string }>;
   onQueryChange: (query: string) => void;
-  onSelectTag: (tagId: string | null) => void;
+  onSelectItem: (id: string | null) => void;
 };
 
 type NotesLayoutProps = {
@@ -28,9 +31,10 @@ type NotesLayoutProps = {
   counts: Record<NoteFilter, number>;
   listTitle: string;
   listSubtitle: string;
-  tagWorkbench: TagWorkbenchState | null;
+  organizationWorkbench: OrganizationWorkbenchState | null;
   onFilterChange: (filter: NoteFilter) => void;
   onOpenTagWorkbench: () => void;
+  onOpenTopicWorkbench: () => void;
   onQueryChange: (query: string) => void;
   onOpenCapture: () => void;
   onOpenSearch: () => void;
@@ -51,7 +55,8 @@ type NotesLayoutProps = {
 };
 
 export function NotesLayout(props: NotesLayoutProps) {
-  const tagWorkbench = props.tagWorkbench ? <TagWorkbenchPanel {...props.tagWorkbench} /> : null;
+  const organizationWorkbench = props.organizationWorkbench ? <OrganizationWorkbenchPanel {...props.organizationWorkbench} /> : null;
+  const workbenchEmptyCopy = props.organizationWorkbench?.kind === "topics" ? TOPIC_WORKBENCH_EMPTY_COPY : TAG_WORKBENCH_EMPTY_COPY;
 
   return (
     <section className="mac-window">
@@ -113,8 +118,10 @@ export function NotesLayout(props: NotesLayoutProps) {
             activeView={props.activeView}
             counts={props.counts}
             tagCount={props.tags.length}
+            topicCount={props.topics.length}
             onFilterChange={props.onFilterChange}
             onOpenTagWorkbench={props.onOpenTagWorkbench}
+            onOpenTopicWorkbench={props.onOpenTopicWorkbench}
           />
           <NotesList
             title={props.listTitle}
@@ -123,8 +130,8 @@ export function NotesLayout(props: NotesLayoutProps) {
             selectedId={props.selectedNote?.id ?? null}
             searchResults={props.searchResults}
             filter={props.filter}
-            headerAddon={tagWorkbench}
-            emptyCopy={props.tagWorkbench ? TAG_WORKBENCH_EMPTY_COPY : undefined}
+            headerAddon={organizationWorkbench}
+            emptyCopy={props.organizationWorkbench ? workbenchEmptyCopy : undefined}
             onSelect={props.onSelectNote}
           />
           <NoteDetail
@@ -159,19 +166,34 @@ const TAG_WORKBENCH_EMPTY_COPY = {
   description: "换一个标签，或者在右侧给纸条重新整理。"
 };
 
-function TagWorkbenchPanel({ query, selectedTagId, untaggedCount, tags, onQueryChange, onSelectTag }: TagWorkbenchState) {
+const TOPIC_WORKBENCH_EMPTY_COPY = {
+  title: "这里还没有纸条。",
+  description: "换一个主题，或者在右侧给纸条重新整理。"
+};
+
+function OrganizationWorkbenchPanel({
+  kind,
+  query,
+  selectedId,
+  virtualLabel,
+  virtualCount,
+  searchPlaceholder,
+  items,
+  onQueryChange,
+  onSelectItem,
+}: OrganizationWorkbenchState) {
   const cleanQuery = query.trim().toLowerCase();
-  const showUntagged = !cleanQuery || "未打标".includes(cleanQuery);
-  const visibleTags = tags.filter((tag) => tag.name.toLowerCase().includes(cleanQuery));
+  const showVirtualItem = !cleanQuery || virtualLabel.includes(cleanQuery);
+  const visibleItems = items.filter((item) => item.name.toLowerCase().includes(cleanQuery));
 
   return (
-    <div className="tag-workbench" aria-label="标签工作台">
-      <label className="workbench-search" htmlFor="tagWorkbenchSearch">
+    <div className="tag-workbench" aria-label={kind === "tags" ? "标签工作台" : "主题工作台"}>
+      <label className="workbench-search" htmlFor={`${kind}WorkbenchSearch`}>
         <Icon name="search" />
         <input
-          id="tagWorkbenchSearch"
+          id={`${kind}WorkbenchSearch`}
           type="text"
-          placeholder="搜索标签"
+          placeholder={searchPlaceholder}
           autoComplete="off"
           value={query}
           onChange={(event) => onQueryChange(event.target.value)}
@@ -179,19 +201,19 @@ function TagWorkbenchPanel({ query, selectedTagId, untaggedCount, tags, onQueryC
       </label>
 
       <div className="workbench-items">
-        {showUntagged ? (
-          <button className="workbench-item" data-active={selectedTagId === null} type="button" onClick={() => onSelectTag(null)}>
-            <span>未打标</span>
-            <span className="count">{untaggedCount}</span>
+        {showVirtualItem ? (
+          <button className="workbench-item" data-active={selectedId === null} type="button" onClick={() => onSelectItem(null)}>
+            <span>{virtualLabel}</span>
+            <span className="count">{virtualCount}</span>
           </button>
         ) : null}
-        {visibleTags.map((tag) => (
-          <button key={tag.id} className="workbench-item" data-active={selectedTagId === tag.id} type="button" onClick={() => onSelectTag(tag.id)}>
-            <span>{tag.name}</span>
-            <span className="count">{tag.noteCount}</span>
+        {visibleItems.map((item) => (
+          <button key={item.id} className="workbench-item" data-active={selectedId === item.id} type="button" onClick={() => onSelectItem(item.id)}>
+            <span>{item.name}</span>
+            <span className="count">{item.noteCount}</span>
           </button>
         ))}
-        {!showUntagged && visibleTags.length === 0 ? <p className="workbench-empty">没有匹配的标签</p> : null}
+        {!showVirtualItem && visibleItems.length === 0 ? <p className="workbench-empty">没有匹配的{kind === "tags" ? "标签" : "主题"}</p> : null}
       </div>
     </div>
   );

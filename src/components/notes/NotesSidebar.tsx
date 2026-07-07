@@ -1,14 +1,16 @@
 import type { NoteFilter } from "../../modules/notes/noteTypes";
 import { Icon } from "../ui/Icon";
 
-export type SidebarView = NoteFilter | "tags";
+export type SidebarView = NoteFilter | "tags" | "topics";
 
 type NotesSidebarProps = {
   activeView: SidebarView;
   counts: Record<NoteFilter, number>;
   tagCount: number;
+  topicCount: number;
   onFilterChange: (filter: NoteFilter) => void;
   onOpenTagWorkbench: () => void;
+  onOpenTopicWorkbench: () => void;
 };
 
 const filters: Array<{ key: NoteFilter; label: string; icon: "box" | "clock" | "heart" | "trash" | "archive" }> = [
@@ -19,9 +21,9 @@ const filters: Array<{ key: NoteFilter; label: string; icon: "box" | "clock" | "
   { key: "trash", label: "回收站", icon: "trash" }
 ];
 
-const futureItems = ["待消化", "主题", "灵感回顾"];
+const futureItems = ["待消化", "灵感回顾"];
 
-export function NotesSidebar({ activeView, counts, tagCount, onFilterChange, onOpenTagWorkbench }: NotesSidebarProps) {
+export function NotesSidebar({ activeView, counts, tagCount, topicCount, onFilterChange, onOpenTagWorkbench, onOpenTopicWorkbench }: NotesSidebarProps) {
   return (
     <aside className="pane filter-pane">
       <div className="nav-section">
@@ -45,6 +47,13 @@ export function NotesSidebar({ activeView, counts, tagCount, onFilterChange, onO
             标签
           </span>
           <span className="count">{tagCount}</span>
+        </button>
+        <button className="filter-btn" data-active={activeView === "topics"} type="button" onClick={onOpenTopicWorkbench}>
+          <span>
+            <Icon name="archive" />
+            主题
+          </span>
+          <span className="count">{topicCount}</span>
         </button>
         {futureItems.map((item) => (
           <button key={item} className="filter-btn future" type="button" disabled>

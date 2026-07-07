@@ -12,29 +12,42 @@ const counts: Record<NoteFilter, number> = {
   trash: 4,
 };
 
+function renderSidebar(overrides: Partial<Parameters<typeof NotesSidebar>[0]> = {}) {
+  return render(
+    <NotesSidebar
+      activeView="all"
+      counts={counts}
+      tagCount={2}
+      topicCount={3}
+      onFilterChange={vi.fn()}
+      onOpenTagWorkbench={vi.fn()}
+      onOpenTopicWorkbench={vi.fn()}
+      {...overrides}
+    />,
+  );
+}
+
 describe("NotesSidebar", () => {
   it("renders all five filter buttons with counts", () => {
-    render(
-      <NotesSidebar activeView="all" counts={counts} tagCount={2} onFilterChange={vi.fn()} onOpenTagWorkbench={vi.fn()} />,
-    );
+    renderSidebar();
 
     expect(screen.getByText("全部纸条")).toBeDefined();
     expect(screen.getByText("今天")).toBeDefined();
     expect(screen.getByText("本周")).toBeDefined();
     expect(screen.getByText("收藏")).toBeDefined();
     expect(screen.getByText("回收站")).toBeDefined();
+    expect(screen.getByText("标签")).toBeDefined();
+    expect(screen.getByText("主题")).toBeDefined();
 
     expect(screen.getByText("12")).toBeDefined();
-    expect(screen.getByText("3")).toBeDefined();
+    expect(screen.getAllByText("3").length).toBe(2);
     expect(screen.getByText("7")).toBeDefined();
     expect(screen.getAllByText("2").length).toBe(2);
     expect(screen.getByText("4")).toBeDefined();
   });
 
   it("marks the active filter", () => {
-    render(
-      <NotesSidebar activeView="favorite" counts={counts} tagCount={2} onFilterChange={vi.fn()} onOpenTagWorkbench={vi.fn()} />,
-    );
+    renderSidebar({ activeView: "favorite" });
 
     const favBtn = screen.getByText("收藏").closest("button")!;
     expect(favBtn.getAttribute("data-active")).toBe("true");
@@ -45,9 +58,7 @@ describe("NotesSidebar", () => {
 
   it("calls onChange with the correct filter key", async () => {
     const onFilterChange = vi.fn();
-    render(
-      <NotesSidebar activeView="all" counts={counts} tagCount={2} onFilterChange={onFilterChange} onOpenTagWorkbench={vi.fn()} />,
-    );
+    renderSidebar({ onFilterChange });
 
     await userEvent.click(screen.getByText("回收站"));
     expect(onFilterChange).toHaveBeenCalledWith("trash");
@@ -60,9 +71,7 @@ describe("NotesSidebar", () => {
 
   it("opens the tag workbench from the organization section", async () => {
     const onOpenTagWorkbench = vi.fn();
-    render(
-      <NotesSidebar activeView="all" counts={counts} tagCount={2} onFilterChange={vi.fn()} onOpenTagWorkbench={onOpenTagWorkbench} />,
-    );
+    renderSidebar({ onOpenTagWorkbench });
 
     await userEvent.click(screen.getByText("标签"));
 
@@ -71,29 +80,46 @@ describe("NotesSidebar", () => {
   });
 
   it("marks the tag workbench active", () => {
-    render(
-      <NotesSidebar activeView="tags" counts={counts} tagCount={2} onFilterChange={vi.fn()} onOpenTagWorkbench={vi.fn()} />,
-    );
+    renderSidebar({ activeView: "tags" });
 
     const tagBtn = screen.getByText("标签").closest("button")!;
     expect(tagBtn.getAttribute("data-active")).toBe("true");
   });
 
-  it("renders future extension entries as disabled", () => {
-    render(
-      <NotesSidebar activeView="all" counts={counts} tagCount={2} onFilterChange={vi.fn()} onOpenTagWorkbench={vi.fn()} />,
-    );
+  it("opens and marks the topic workbench from the organization section", async () => {
+    const onOpenTopicWorkbench = vi.fn();
+    const { rerender } = renderSidebar({ onOpenTopicWorkbench });
 
-    for (const label of ["待消化", "主题", "灵感回顾"]) {
+    await userEvent.click(screen.getByText("主题"));
+    expect(onOpenTopicWorkbench).toHaveBeenCalledOnce();
+    expect(screen.getByText("主题").closest("button")).toHaveTextContent("3");
+
+    rerender(
+      <NotesSidebar
+        activeView="topics"
+        counts={counts}
+        tagCount={2}
+        topicCount={3}
+        onFilterChange={vi.fn()}
+        onOpenTagWorkbench={vi.fn()}
+        onOpenTopicWorkbench={vi.fn()}
+      />,
+    );
+    const topicBtn = screen.getByText("主题").closest("button")!;
+    expect(topicBtn.getAttribute("data-active")).toBe("true");
+  });
+
+  it("renders future extension entries as disabled", () => {
+    renderSidebar();
+
+    for (const label of ["待消化", "灵感回顾"]) {
       const btn = screen.getByText(label).closest("button")!;
       expect(btn).toBeDisabled();
     }
   });
 
   it("shows future note disclaimer", () => {
-    render(
-      <NotesSidebar activeView="all" counts={counts} tagCount={2} onFilterChange={vi.fn()} onOpenTagWorkbench={vi.fn()} />,
-    );
+    renderSidebar();
     expect(
       screen.getByText("灰色入口仅表示结构预留，当前不可用。"),
     ).toBeDefined();
@@ -107,10 +133,8 @@ describe("NotesSidebar", () => {
       favorite: 0,
       trash: 0,
     };
-    render(
-      <NotesSidebar activeView="all" counts={zero} tagCount={0} onFilterChange={vi.fn()} onOpenTagWorkbench={vi.fn()} />,
-    );
+    renderSidebar({ counts: zero, tagCount: 0, topicCount: 0 });
 
-    expect(screen.getAllByText("0").length).toBe(6);
+    expect(screen.getAllByText("0").length).toBe(7);
   });
 });

@@ -8,12 +8,15 @@ import { createNote, deleteNote, getNote, listNotes, purgeTrash, restoreNote, to
 import type { Note, NoteFilter } from "../modules/notes/noteTypes";
 import {
   addTagToNote,
+  countUnclassifiedNotes,
   countUntaggedNotes,
   createTag,
   createTopic,
   listNotesByTag,
+  listNotesByTopic,
   listTags,
   listTopics,
+  listUnclassifiedNotes,
   listUntaggedNotes,
   removeTagFromNote,
   setNoteTopic,
@@ -38,7 +41,7 @@ const FILTER_TITLES: Record<NoteFilter, string> = {
 
 const OPEN_SEARCH_RESULT_DELAY_MS = 140;
 
-type MainView = NoteFilter | "tags";
+type MainView = NoteFilter | "tags" | "topics";
 type RefreshListOptions = {
   keepMissingPreferred?: boolean;
 };
@@ -59,6 +62,9 @@ export function MainInboxApp() {
   const [selectedTagId, setSelectedTagId] = useState<string | null>(null);
   const [tagQuery, setTagQuery] = useState("");
   const [untaggedCount, setUntaggedCount] = useState(0);
+  const [selectedTopicId, setSelectedTopicId] = useState<string | null>(null);
+  const [topicQuery, setTopicQuery] = useState("");
+  const [unclassifiedCount, setUnclassifiedCount] = useState(0);
   const { counts, refreshCounts } = useNoteCounts();
   const { toast, flashToast } = useToast();
   const preferredNoteId = useRef<string | null>(null);
@@ -82,7 +88,7 @@ export function MainInboxApp() {
   const refreshList = useCallback(async (options: RefreshListOptions = {}) => {
     const cleanQuery = query.trim();
     if (cleanQuery) {
-      const searchScope = activeView === "tags" ? "all" : filter;
+      const searchScope = activeView === "tags" || activeView === "topics" ? "all" : filter;
       const results = await searchNotes({ query: cleanQuery, includeDeleted: searchScope === "trash", scope: searchScope });
       const nextNotes = results.map((result) => result.note);
       setSearchResults(results);
@@ -99,18 +105,32 @@ export function MainInboxApp() {
       return nextNotes;
     }
 
+    if (activeView === "topics") {
+      const nextNotes = selectedTopicId ? await listNotesByTopic(selectedTopicId) : await listUnclassifiedNotes();
+      setSearchResults(null);
+      setNotes(nextNotes);
+      keepPreferredSelection(nextNotes, options);
+      return nextNotes;
+    }
+
     const nextNotes = await listNotes({ filter });
     setSearchResults(null);
     setNotes(nextNotes);
     keepPreferredSelection(nextNotes, options);
     return nextNotes;
-  }, [activeView, filter, keepPreferredSelection, query, selectedTagId]);
+  }, [activeView, filter, keepPreferredSelection, query, selectedTagId, selectedTopicId]);
 
   const refreshOrganization = useCallback(async () => {
-    const [nextTags, nextTopics, nextUntaggedCount] = await Promise.all([listTags(), listTopics(), countUntaggedNotes()]);
+    const [nextTags, nextTopics, nextUntaggedCount, nextUnclassifiedCount] = await Promise.all([
+      listTags(),
+      listTopics(),
+      countUntaggedNotes(),
+      countUnclassifiedNotes(),
+    ]);
     setTags(nextTags);
     setTopics(nextTopics);
     setUntaggedCount(nextUntaggedCount);
+    setUnclassifiedCount(nextUnclassifiedCount);
   }, []);
 
   useNotesChangedRefresh(async () => {
@@ -138,16 +158,33 @@ export function MainInboxApp() {
     }
   }, [activeView, selectedTagId, tags]);
 
+  useEffect(() => {
+    if (activeView === "topics" && selectedTopicId && !topics.some((topic) => topic.id === selectedTopicId)) {
+      setSelectedTopicId(null);
+    }
+  }, [activeView, selectedTopicId, topics]);
+
   const activeTag = selectedTagId ? tags.find((tag) => tag.id === selectedTagId) : null;
   const activeTagName = selectedTagId ? activeTag?.name ?? "标签" : "未打标";
   const activeTagCount = selectedTagId ? activeTag?.noteCount ?? notes.length : untaggedCount;
-  const searchScopeTitle = activeView === "tags" ? FILTER_TITLES.all : FILTER_TITLES[filter];
-  const listTitle = query.trim() ? "搜索结果" : activeView === "tags" ? activeTagName : FILTER_TITLES[filter];
+  const activeTopic = selectedTopicId ? topics.find((topic) => topic.id === selectedTopicId) : null;
+  const activeTopicName = selectedTopicId ? activeTopic?.name ?? "主题" : "未归类";
+  const activeTopicCount = selectedTopicId ? activeTopic?.noteCount ?? notes.length : unclassifiedCount;
+  const searchScopeTitle = activeView === "tags" || activeView === "topics" ? FILTER_TITLES.all : FILTER_TITLES[filter];
+  const listTitle = query.trim()
+    ? "搜索结果"
+    : activeView === "tags"
+      ? activeTagName
+      : activeView === "topics"
+        ? activeTopicName
+        : FILTER_TITLES[filter];
   const listSubtitle = query.trim()
     ? `猫猫为你找到了「${searchScopeTitle}」中按原文命中、字符相似与时间排序的纸条`
     : activeView === "tags"
       ? `标签工作台 · ${activeTagCount} 张日常纸条`
-      : "按创建时间倒序排列";
+      : activeView === "topics"
+        ? `主题工作台 · ${activeTopicCount} 张日常纸条`
+        : "按创建时间倒序排列";
 
   const searchOverlayResults = useMemo(() => searchResults ?? [], [searchResults]);
 
@@ -277,8 +314,13 @@ export function MainInboxApp() {
     setQuery("");
   }
 
+  function handleOpenTopicWorkbench() {
+    setActiveView("topics");
+    setQuery("");
+  }
+
   function handleQueryChange(nextQuery: string) {
-    if (nextQuery.trim() && activeView === "tags") {
+    if (nextQuery.trim() && (activeView === "tags" || activeView === "topics")) {
       setActiveView("all");
       setFilter("all");
     }
@@ -344,16 +386,30 @@ export function MainInboxApp() {
         counts={counts}
         listTitle={listTitle}
         listSubtitle={listSubtitle}
-        tagWorkbench={activeView === "tags" && !query.trim() ? {
+        organizationWorkbench={activeView === "tags" && !query.trim() ? {
+          kind: "tags",
           query: tagQuery,
-          selectedTagId,
-          untaggedCount,
-          tags,
+          selectedId: selectedTagId,
+          virtualLabel: "未打标",
+          virtualCount: untaggedCount,
+          searchPlaceholder: "搜索标签",
+          items: tags,
           onQueryChange: setTagQuery,
-          onSelectTag: setSelectedTagId,
+          onSelectItem: setSelectedTagId,
+        } : activeView === "topics" && !query.trim() ? {
+          kind: "topics",
+          query: topicQuery,
+          selectedId: selectedTopicId,
+          virtualLabel: "未归类",
+          virtualCount: unclassifiedCount,
+          searchPlaceholder: "搜索主题",
+          items: topics,
+          onQueryChange: setTopicQuery,
+          onSelectItem: setSelectedTopicId,
         } : null}
         onFilterChange={handleFilterChange}
         onOpenTagWorkbench={handleOpenTagWorkbench}
+        onOpenTopicWorkbench={handleOpenTopicWorkbench}
         onQueryChange={handleQueryChange}
         onOpenCapture={() => setCaptureOpen(true)}
         onOpenSearch={() => setSearchOpen(true)}
