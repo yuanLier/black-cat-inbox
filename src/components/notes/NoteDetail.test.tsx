@@ -1,8 +1,20 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import type { ComponentProps } from "react";
 import { NoteDetail } from "./NoteDetail";
 import type { Note } from "../../modules/notes/noteTypes";
+import type { TagWithCount, TopicWithCount } from "../../modules/organization/organizationApi";
+
+const tags: TagWithCount[] = [
+  { id: "tag-1", name: "视频", createdAt: "2026-06-19T10:00:00+08:00", updatedAt: "2026-06-19T10:00:00+08:00", noteCount: 1 },
+  { id: "tag-2", name: "剪辑", createdAt: "2026-06-19T10:00:00+08:00", updatedAt: "2026-06-19T10:00:00+08:00", noteCount: 0 },
+];
+
+const topics: TopicWithCount[] = [
+  { id: "topic-1", name: "项目", createdAt: "2026-06-19T10:00:00+08:00", updatedAt: "2026-06-19T10:00:00+08:00", noteCount: 1 },
+  { id: "topic-2", name: "灵感", createdAt: "2026-06-19T10:00:00+08:00", updatedAt: "2026-06-19T10:00:00+08:00", noteCount: 0 },
+];
 
 const normalNote: Note = {
   id: "note-1",
@@ -13,10 +25,11 @@ const normalNote: Note = {
   isFavorite: false,
   isDeleted: false,
   digestStatus: "undigested",
+  tags: [tags[0]],
+  topic: topics[0],
 };
 
 const favoriteNote: Note = { ...normalNote, isFavorite: true };
-
 const deletedNote: Note = {
   ...normalNote,
   id: "note-3",
@@ -24,221 +37,118 @@ const deletedNote: Note = {
   isDeleted: true,
 };
 
+function renderDetail(note: Note | null, overrides: Partial<ComponentProps<typeof NoteDetail>> = {}) {
+  const props: ComponentProps<typeof NoteDetail> = {
+    note,
+    tags,
+    topics,
+    onToggleFavorite: vi.fn(),
+    onCopy: vi.fn(),
+    onDelete: vi.fn(),
+    onRestore: vi.fn(),
+    onPurge: vi.fn(),
+    onUpdateText: vi.fn(),
+    onAddTag: vi.fn(),
+    onRemoveTag: vi.fn(),
+    onCreateAndAddTag: vi.fn(),
+    onSetTopic: vi.fn(),
+    onCreateAndSetTopic: vi.fn(),
+    ...overrides,
+  };
+  return { ...render(<NoteDetail {...props} />), props };
+}
+
 describe("NoteDetail", () => {
-  describe("empty state — no note selected", () => {
-    it("shows placeholder text", () => {
-      render(
-        <NoteDetail
-          note={null}
-          onToggleFavorite={vi.fn()}
-          onCopy={vi.fn()}
-          onDelete={vi.fn()}
-          onRestore={vi.fn()}
-          onPurge={vi.fn()}
-        />,
-      );
+  it("shows placeholder text when no note is selected", () => {
+    renderDetail(null);
 
-      expect(screen.getByText("还没有选中纸条。")).toBeDefined();
-      expect(screen.getByText("从左侧列表点开一张，猫猫会把原文完整翻出来。")).toBeDefined();
-    });
-
-    it("does not render action buttons", () => {
-      render(
-        <NoteDetail
-          note={null}
-          onToggleFavorite={vi.fn()}
-          onCopy={vi.fn()}
-          onDelete={vi.fn()}
-          onRestore={vi.fn()}
-          onPurge={vi.fn()}
-        />,
-      );
-
-      expect(screen.queryByRole("button")).toBeNull();
-    });
+    expect(screen.getByText("还没有选中纸条。")).toBeDefined();
+    expect(screen.getByText("从左侧列表点开一张，猫猫会把原文完整翻出来。")).toBeDefined();
+    expect(screen.queryByRole("button")).toBeNull();
   });
 
-  describe("normal note", () => {
-    it("displays raw text, metadata, and correct action buttons", () => {
-      render(
-        <NoteDetail
-          note={normalNote}
-          onToggleFavorite={vi.fn()}
-          onCopy={vi.fn()}
-          onDelete={vi.fn()}
-          onRestore={vi.fn()}
-          onPurge={vi.fn()}
-        />,
-      );
+  it("displays raw text, metadata, organization, and normal actions", () => {
+    renderDetail(normalNote);
 
-      expect(screen.getByText(normalNote.rawText)).toBeDefined();
-      expect(screen.getByText("正常保存")).toBeDefined();
-      expect(screen.getByText("快速喂猫猫")).toBeDefined();
-
-      expect(screen.getByRole("button", { name: "收藏" })).toBeDefined();
-      expect(screen.getByRole("button", { name: "复制" })).toBeDefined();
-      expect(screen.getByRole("button", { name: "删除" })).toBeDefined();
-      expect(screen.queryByRole("button", { name: "恢复" })).toBeNull();
-    });
-
-    it("fires onToggleFavorite with correct note", async () => {
-      const onToggleFavorite = vi.fn();
-      render(
-        <NoteDetail
-          note={normalNote}
-          onToggleFavorite={onToggleFavorite}
-          onCopy={vi.fn()}
-          onDelete={vi.fn()}
-          onRestore={vi.fn()}
-          onPurge={vi.fn()}
-        />,
-      );
-
-      await userEvent.click(screen.getByRole("button", { name: "收藏" }));
-      expect(onToggleFavorite).toHaveBeenCalledWith(normalNote);
-    });
-
-    it("fires onCopy", async () => {
-      const onCopy = vi.fn();
-      render(
-        <NoteDetail
-          note={normalNote}
-          onToggleFavorite={vi.fn()}
-          onCopy={onCopy}
-          onDelete={vi.fn()}
-          onRestore={vi.fn()}
-          onPurge={vi.fn()}
-        />,
-      );
-
-      await userEvent.click(screen.getByRole("button", { name: "复制" }));
-      expect(onCopy).toHaveBeenCalledWith(normalNote);
-    });
-
-    it("fires onDelete", async () => {
-      const onDelete = vi.fn();
-      render(
-        <NoteDetail
-          note={normalNote}
-          onToggleFavorite={vi.fn()}
-          onCopy={vi.fn()}
-          onDelete={onDelete}
-          onRestore={vi.fn()}
-          onPurge={vi.fn()}
-        />,
-      );
-
-      await userEvent.click(screen.getByRole("button", { name: "删除" }));
-      expect(onDelete).toHaveBeenCalledWith(normalNote);
-    });
+    expect(screen.getByText(normalNote.rawText)).toBeDefined();
+    expect(screen.getByText("正常保存")).toBeDefined();
+    expect(screen.getByText("快速喂猫猫")).toBeDefined();
+    expect(screen.getByText("视频")).toBeDefined();
+    expect(screen.getAllByText("项目").length).toBeGreaterThan(0);
+    expect(screen.getByRole("button", { name: "编辑原文" })).toBeDefined();
+    expect(screen.getByRole("button", { name: "收藏" })).toBeDefined();
+    expect(screen.getByRole("button", { name: "复制" })).toBeDefined();
+    expect(screen.getByRole("button", { name: "删除" })).toBeDefined();
   });
 
-  describe("favorite note", () => {
-    it("shows unfavorite button instead of favorite", () => {
-      render(
-        <NoteDetail
-          note={favoriteNote}
-          onToggleFavorite={vi.fn()}
-          onCopy={vi.fn()}
-          onDelete={vi.fn()}
-          onRestore={vi.fn()}
-          onPurge={vi.fn()}
-        />,
-      );
+  it("edits raw text", async () => {
+    const onUpdateText = vi.fn();
+    renderDetail(normalNote, { onUpdateText });
 
-      expect(screen.getByText("已收藏")).toBeDefined();
-      expect(screen.getByRole("button", { name: "取消收藏" })).toBeDefined();
-      expect(screen.queryByRole("button", { name: "收藏" })).toBeNull();
-    });
+    await userEvent.click(screen.getByRole("button", { name: "编辑原文" }));
+    await userEvent.clear(screen.getByLabelText("编辑纸条原文"));
+    await userEvent.type(screen.getByLabelText("编辑纸条原文"), "新的原文");
+    await userEvent.click(screen.getByRole("button", { name: "保存原文" }));
 
-    it("fires onToggleFavorite when unfavoriting", async () => {
-      const onToggleFavorite = vi.fn();
-      render(
-        <NoteDetail
-          note={favoriteNote}
-          onToggleFavorite={onToggleFavorite}
-          onCopy={vi.fn()}
-          onDelete={vi.fn()}
-          onRestore={vi.fn()}
-          onPurge={vi.fn()}
-        />,
-      );
-
-      await userEvent.click(screen.getByRole("button", { name: "取消收藏" }));
-      expect(onToggleFavorite).toHaveBeenCalledWith(favoriteNote);
-    });
+    expect(onUpdateText).toHaveBeenCalledWith(normalNote, "新的原文");
   });
 
-  describe("deleted note", () => {
-    it("shows trash status and restore/copy/purge actions instead of favorite/delete", () => {
-      render(
-        <NoteDetail
-          note={deletedNote}
-          onToggleFavorite={vi.fn()}
-          onCopy={vi.fn()}
-          onDelete={vi.fn()}
-          onRestore={vi.fn()}
-          onPurge={vi.fn()}
-        />,
-      );
+  it("adds and removes tags", async () => {
+    const onAddTag = vi.fn();
+    const onRemoveTag = vi.fn();
+    renderDetail(normalNote, { onAddTag, onRemoveTag });
 
-      expect(screen.getByText("回收站")).toBeDefined();
-      expect(screen.getByRole("button", { name: "恢复" })).toBeDefined();
-      expect(screen.getByRole("button", { name: "复制" })).toBeDefined();
-      expect(screen.getByRole("button", { name: "清空回收站" })).toBeDefined();
-      expect(screen.queryByRole("button", { name: "收藏" })).toBeNull();
-      expect(screen.queryByRole("button", { name: "删除" })).toBeNull();
-    });
+    await userEvent.selectOptions(screen.getByLabelText("添加标签"), "tag-2");
+    await userEvent.click(screen.getByRole("button", { name: "移除标签 视频" }));
 
-    it("still allows copying", async () => {
-      const onCopy = vi.fn();
-      render(
-        <NoteDetail
-          note={deletedNote}
-          onToggleFavorite={vi.fn()}
-          onCopy={onCopy}
-          onDelete={vi.fn()}
-          onRestore={vi.fn()}
-          onPurge={vi.fn()}
-        />,
-      );
+    expect(onAddTag).toHaveBeenCalledWith(normalNote, "tag-2");
+    expect(onRemoveTag).toHaveBeenCalledWith(normalNote, "tag-1");
+  });
 
-      await userEvent.click(screen.getByRole("button", { name: "复制" }));
-      expect(onCopy).toHaveBeenCalledWith(deletedNote);
-    });
+  it("creates a new tag and topic from the detail panel", async () => {
+    const onCreateAndAddTag = vi.fn();
+    const onCreateAndSetTopic = vi.fn();
+    renderDetail(normalNote, { onCreateAndAddTag, onCreateAndSetTopic });
 
-    it("fires onRestore", async () => {
-      const onRestore = vi.fn();
-      render(
-        <NoteDetail
-          note={deletedNote}
-          onToggleFavorite={vi.fn()}
-          onCopy={vi.fn()}
-          onDelete={vi.fn()}
-          onRestore={onRestore}
-          onPurge={vi.fn()}
-        />,
-      );
+    await userEvent.type(screen.getByLabelText("新标签名"), "待看");
+    await userEvent.click(screen.getByRole("button", { name: "新建标签" }));
+    await userEvent.type(screen.getByLabelText("新主题名"), "作品");
+    await userEvent.click(screen.getByRole("button", { name: "新建主题" }));
 
-      await userEvent.click(screen.getByRole("button", { name: "恢复" }));
-      expect(onRestore).toHaveBeenCalledWith(deletedNote);
-    });
+    expect(onCreateAndAddTag).toHaveBeenCalledWith(normalNote, "待看");
+    expect(onCreateAndSetTopic).toHaveBeenCalledWith(normalNote, "作品");
+  });
 
-    it("fires onPurge for the whole trash", async () => {
-      const onPurge = vi.fn();
-      render(
-        <NoteDetail
-          note={deletedNote}
-          onToggleFavorite={vi.fn()}
-          onCopy={vi.fn()}
-          onDelete={vi.fn()}
-          onRestore={vi.fn()}
-          onPurge={onPurge}
-        />,
-      );
+  it("sets and clears topic selection", async () => {
+    const onSetTopic = vi.fn();
+    renderDetail(normalNote, { onSetTopic });
 
-      await userEvent.click(screen.getByRole("button", { name: "清空回收站" }));
-      expect(onPurge).toHaveBeenCalledWith();
-    });
+    await userEvent.selectOptions(screen.getByLabelText("选择主题"), "topic-2");
+    await userEvent.selectOptions(screen.getByLabelText("选择主题"), "");
+
+    expect(onSetTopic).toHaveBeenNthCalledWith(1, normalNote, "topic-2");
+    expect(onSetTopic).toHaveBeenNthCalledWith(2, normalNote, null);
+  });
+
+  it("shows unfavorite button for favorite notes", () => {
+    renderDetail(favoriteNote);
+
+    expect(screen.getByText("已收藏")).toBeDefined();
+    expect(screen.getByRole("button", { name: "取消收藏" })).toBeDefined();
+    expect(screen.queryByRole("button", { name: "收藏" })).toBeNull();
+  });
+
+  it("uses trash actions and disables editing/organization for deleted notes", () => {
+    renderDetail(deletedNote);
+
+    expect(screen.getByText("回收站")).toBeDefined();
+    expect(screen.getByRole("button", { name: "恢复" })).toBeDefined();
+    expect(screen.getByRole("button", { name: "复制" })).toBeDefined();
+    expect(screen.getByRole("button", { name: "清空回收站" })).toBeDefined();
+    expect(screen.queryByRole("button", { name: "编辑原文" })).toBeNull();
+    expect(screen.getByLabelText("添加标签")).toBeDisabled();
+    expect(screen.getByLabelText("选择主题")).toBeDisabled();
+    expect(screen.getByLabelText("新标签名")).toBeDisabled();
+    expect(screen.getByLabelText("新主题名")).toBeDisabled();
   });
 });

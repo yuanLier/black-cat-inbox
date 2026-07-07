@@ -1,4 +1,5 @@
 import type { Note, NoteFilter } from "../../modules/notes/noteTypes";
+import type { TagWithCount, TopicWithCount } from "../../modules/organization/organizationApi";
 import type { SearchResult } from "../../modules/search/searchTypes";
 import { Button } from "../ui/Button";
 import { Icon } from "../ui/Icon";
@@ -27,6 +28,14 @@ type NotesLayoutProps = {
   onDelete: (note: Note) => void;
   onRestore: (note: Note) => void;
   onPurge: () => void;
+  tags: TagWithCount[];
+  topics: TopicWithCount[];
+  onUpdateText: (note: Note, rawText: string) => void;
+  onAddTag: (note: Note, tagId: string) => void;
+  onRemoveTag: (note: Note, tagId: string) => void;
+  onCreateAndAddTag: (note: Note, name: string) => void;
+  onSetTopic: (note: Note, topicId: string | null) => void;
+  onCreateAndSetTopic: (note: Note, name: string) => void;
 };
 
 export function NotesLayout(props: NotesLayoutProps) {
@@ -103,6 +112,14 @@ export function NotesLayout(props: NotesLayoutProps) {
             onDelete={props.onDelete}
             onRestore={props.onRestore}
             onPurge={props.onPurge}
+            tags={props.tags}
+            topics={props.topics}
+            onUpdateText={props.onUpdateText}
+            onAddTag={props.onAddTag}
+            onRemoveTag={props.onRemoveTag}
+            onCreateAndAddTag={props.onCreateAndAddTag}
+            onSetTopic={props.onSetTopic}
+            onCreateAndSetTopic={props.onCreateAndSetTopic}
           />
         </div>
 

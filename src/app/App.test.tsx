@@ -4,9 +4,15 @@ import userEvent from "@testing-library/user-event";
 
 const api = vi.hoisted(() => ({
   created: false,
+  addTagToNote: vi.fn(),
+  createTag: vi.fn(),
+  createTopic: vi.fn(),
   createNote: vi.fn(),
   deleteNote: vi.fn(),
+  getNote: vi.fn(),
   listNotes: vi.fn(),
+  listTags: vi.fn(),
+  listTopics: vi.fn(),
   listenToNotesChanged: vi.fn(),
   listenToSearchResultOpen: vi.fn(),
   listenToPetFeedback: vi.fn(),
@@ -22,14 +28,17 @@ const api = vi.hoisted(() => ({
   feedbackListener: undefined as ((feedback: { kind: string }) => void) | undefined,
   markPetActionReady: vi.fn(),
   purgeTrash: vi.fn(),
+  removeTagFromNote: vi.fn(),
   restoreNote: vi.fn(),
   searchNotes: vi.fn(),
   emitSearchResultOpen: vi.fn(),
+  setNoteTopic: vi.fn(),
   sendPetFeedback: vi.fn(),
   showPetAction: vi.fn(),
   showMainWindow: vi.fn(),
   hidePetAction: vi.fn(),
   toggleFavorite: vi.fn(),
+  updateNoteText: vi.fn(),
 }));
 
 const newNote = vi.hoisted(() => ({
@@ -46,10 +55,21 @@ const newNote = vi.hoisted(() => ({
 vi.mock("../modules/notes/noteApi", () => ({
   createNote: api.createNote,
   deleteNote: api.deleteNote,
+  getNote: api.getNote,
   listNotes: api.listNotes,
   purgeTrash: api.purgeTrash,
   restoreNote: api.restoreNote,
   toggleFavorite: api.toggleFavorite,
+  updateNoteText: api.updateNoteText,
+}));
+vi.mock("../modules/organization/organizationApi", () => ({
+  addTagToNote: api.addTagToNote,
+  createTag: api.createTag,
+  createTopic: api.createTopic,
+  listTags: api.listTags,
+  listTopics: api.listTopics,
+  removeTagFromNote: api.removeTagFromNote,
+  setNoteTopic: api.setNoteTopic,
 }));
 vi.mock("../modules/search/searchApi", () => ({ searchNotes: api.searchNotes }));
 vi.mock("../modules/search/searchOpenEvents", () => ({
@@ -140,9 +160,15 @@ describe("MainInboxApp", () => {
   beforeEach(() => {
     window.history.replaceState({}, "", "/");
     api.created = false;
+    api.addTagToNote.mockReset();
+    api.createTag.mockReset();
+    api.createTopic.mockReset();
     api.createNote.mockReset();
     api.deleteNote.mockReset();
+    api.getNote.mockReset();
     api.listNotes.mockReset();
+    api.listTags.mockReset();
+    api.listTopics.mockReset();
     api.listenToNotesChanged.mockReset();
     api.listenToSearchResultOpen.mockReset();
     api.notesChangedListener = undefined;
@@ -157,11 +183,17 @@ describe("MainInboxApp", () => {
     });
     api.restoreNote.mockReset();
     api.purgeTrash.mockReset();
+    api.removeTagFromNote.mockReset();
     api.searchNotes.mockReset();
+    api.setNoteTopic.mockReset();
     api.toggleFavorite.mockReset();
+    api.updateNoteText.mockReset();
     api.showPetAction.mockReset();
     api.showMainWindow.mockReset();
     api.showMainWindow.mockResolvedValue(undefined);
+    api.getNote.mockResolvedValue(newNote);
+    api.listTags.mockResolvedValue([]);
+    api.listTopics.mockResolvedValue([]);
     api.listNotes.mockImplementation(async () => api.created ? [newNote] : []);
     api.searchNotes.mockResolvedValue([]);
   });

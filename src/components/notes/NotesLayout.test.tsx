@@ -33,6 +33,14 @@ function renderLayout(overrides: Partial<Parameters<typeof NotesLayout>[0]> = {}
       onDelete={vi.fn()}
       onRestore={vi.fn()}
       onPurge={vi.fn()}
+      tags={[]}
+      topics={[]}
+      onUpdateText={vi.fn()}
+      onAddTag={vi.fn()}
+      onRemoveTag={vi.fn()}
+      onCreateAndAddTag={vi.fn()}
+      onSetTopic={vi.fn()}
+      onCreateAndSetTopic={vi.fn()}
       {...overrides}
     />,
   );

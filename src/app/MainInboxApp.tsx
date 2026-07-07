@@ -4,8 +4,18 @@ import { NotesLayout } from "../components/notes/NotesLayout";
 import { SearchOverlay } from "../components/search/SearchOverlay";
 import { Toast } from "../components/ui/Toast";
 import { showMainWindow } from "../modules/app/windowApi";
-import { createNote, deleteNote, listNotes, purgeTrash, restoreNote, toggleFavorite } from "../modules/notes/noteApi";
+import { createNote, deleteNote, getNote, listNotes, purgeTrash, restoreNote, toggleFavorite, updateNoteText } from "../modules/notes/noteApi";
 import type { Note, NoteFilter } from "../modules/notes/noteTypes";
+import {
+  addTagToNote,
+  createTag,
+  createTopic,
+  listTags,
+  listTopics,
+  removeTagFromNote,
+  setNoteTopic,
+} from "../modules/organization/organizationApi";
+import type { TagWithCount, TopicWithCount } from "../modules/organization/organizationApi";
 import { bubbleMessage } from "../modules/pet/petPresenter";
 import { searchNotes } from "../modules/search/searchApi";
 import { listenToSearchResultOpen } from "../modules/search/searchOpenEvents";
@@ -35,6 +45,8 @@ export function MainInboxApp() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [purgeConfirmOpen, setPurgeConfirmOpen] = useState(false);
   const [purgeBusy, setPurgeBusy] = useState(false);
+  const [tags, setTags] = useState<TagWithCount[]>([]);
+  const [topics, setTopics] = useState<TopicWithCount[]>([]);
   const { counts, refreshCounts } = useNoteCounts();
   const { toast, flashToast } = useToast();
   const preferredNoteId = useRef<string | null>(null);
@@ -72,8 +84,14 @@ export function MainInboxApp() {
     keepPreferredSelection(nextNotes);
   }, [filter, keepPreferredSelection, query]);
 
+  const refreshOrganization = useCallback(async () => {
+    const [nextTags, nextTopics] = await Promise.all([listTags(), listTopics()]);
+    setTags(nextTags);
+    setTopics(nextTopics);
+  }, []);
+
   useNotesChangedRefresh(async () => {
-    await Promise.all([refreshList(), refreshCounts()]);
+    await Promise.all([refreshList(), refreshCounts(), refreshOrganization()]);
   });
 
   useEffect(() => {
@@ -86,6 +104,10 @@ export function MainInboxApp() {
   useEffect(() => {
     void refreshCounts();
   }, [refreshCounts, notes.length]);
+
+  useEffect(() => {
+    void refreshOrganization();
+  }, [refreshOrganization]);
 
   const listTitle = query.trim() ? "搜索结果" : FILTER_TITLES[filter];
   const listSubtitle = query.trim()
@@ -199,6 +221,59 @@ export function MainInboxApp() {
     flashToast("已复制原文");
   }
 
+  async function refreshAfterNoteMutation(noteId: string) {
+    preferredNoteId.current = noteId;
+    const [updated] = await Promise.all([getNote(noteId), refreshList(), refreshOrganization()]);
+    setSelectedNote(updated);
+  }
+
+  async function handleUpdateText(note: Note, rawText: string) {
+    try {
+      const updated = await updateNoteText({ id: note.id, rawText });
+      preferredNoteId.current = note.id;
+      setSelectedNote(updated);
+      flashToast("纸条已更新");
+      await refreshList();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      flashToast(message || "更新失败了，再试一次吧。");
+    }
+  }
+
+  async function handleAddTag(note: Note, tagId: string) {
+    await addTagToNote(note.id, tagId);
+    flashToast("标签已更新");
+    await refreshAfterNoteMutation(note.id);
+  }
+
+  async function handleRemoveTag(note: Note, tagId: string) {
+    await removeTagFromNote(note.id, tagId);
+    flashToast("标签已更新");
+    await refreshAfterNoteMutation(note.id);
+  }
+
+  async function handleCreateAndAddTag(note: Note, name: string) {
+    const existing = tags.find((tag) => normalizeOrganizationName(tag.name) === normalizeOrganizationName(name));
+    const tag = existing ?? await createTag(name);
+    await addTagToNote(note.id, tag.id);
+    flashToast(existing ? "已添加已有标签" : "标签已创建");
+    await refreshAfterNoteMutation(note.id);
+  }
+
+  async function handleSetTopic(note: Note, topicId: string | null) {
+    await setNoteTopic(note.id, topicId);
+    flashToast("主题已更新");
+    await refreshAfterNoteMutation(note.id);
+  }
+
+  async function handleCreateAndSetTopic(note: Note, name: string) {
+    const existing = topics.find((topic) => normalizeOrganizationName(topic.name) === normalizeOrganizationName(name));
+    const topic = existing ?? await createTopic(name);
+    await setNoteTopic(note.id, topic.id);
+    flashToast(existing ? "已使用已有主题" : "主题已创建");
+    await refreshAfterNoteMutation(note.id);
+  }
+
   return (
     <main className="page-shell">
       <NotesLayout
@@ -220,6 +295,14 @@ export function MainInboxApp() {
         onDelete={(note) => void handleDelete(note)}
         onRestore={(note) => void handleRestore(note)}
         onPurge={() => void handlePurgeTrash()}
+        tags={tags}
+        topics={topics}
+        onUpdateText={(note, rawText) => void handleUpdateText(note, rawText)}
+        onAddTag={(note, tagId) => void handleAddTag(note, tagId)}
+        onRemoveTag={(note, tagId) => void handleRemoveTag(note, tagId)}
+        onCreateAndAddTag={(note, name) => void handleCreateAndAddTag(note, name)}
+        onSetTopic={(note, topicId) => void handleSetTopic(note, topicId)}
+        onCreateAndSetTopic={(note, name) => void handleCreateAndSetTopic(note, name)}
       />
 
       <CaptureOverlay open={captureOpen} onClose={() => setCaptureOpen(false)} onSubmit={handleCreate} />
@@ -235,4 +318,8 @@ export function MainInboxApp() {
       <Toast message={toast} />
     </main>
   );
+}
+
+function normalizeOrganizationName(value: string) {
+  return value.trim().replace(/\s+/g, "").toLowerCase();
 }
