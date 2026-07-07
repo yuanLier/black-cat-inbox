@@ -1,7 +1,22 @@
 use chrono::{DateTime, Duration, Local, Utc};
-use rusqlite::{params, Connection, OptionalExtension, Row};
+use rusqlite::{params, params_from_iter, Connection, OptionalExtension, Row};
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use uuid::Uuid;
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct NoteTag {
+    pub id: String,
+    pub name: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct NoteTopic {
+    pub id: String,
+    pub name: String,
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -15,8 +30,8 @@ pub struct Note {
     pub is_deleted: bool,
     pub digest_status: DigestStatus,
     pub summary: Option<String>,
-    pub tags: Option<Vec<String>>,
-    pub category: Option<String>,
+    pub tags: Vec<NoteTag>,
+    pub topic: Option<NoteTopic>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -80,6 +95,14 @@ pub struct CreateNoteInput {
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[allow(dead_code)]
+pub struct UpdateNoteTextInput {
+    pub id: String,
+    pub raw_text: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ListNotesInput {
     pub filter: Option<NoteFilter>,
     pub limit: Option<i64>,
@@ -128,7 +151,7 @@ pub fn create_note(conn: &mut Connection, input: CreateNoteInput) -> Result<Note
     )
     .map_err(|error| error.to_string())?;
 
-    upsert_fts(&tx, &id, raw_text, None, None, None)?;
+    refresh_note_fts(&tx, &id)?;
     tx.commit().map_err(|error| error.to_string())?;
 
     get_note(conn, &id)
@@ -157,7 +180,7 @@ pub fn list_notes(conn: &Connection, input: ListNotesInput) -> Result<Vec<Note>,
     );
 
     let mut stmt = conn.prepare(&sql).map_err(|error| error.to_string())?;
-    let notes = if let Some(cutoff) = cutoff {
+    let mut notes = if let Some(cutoff) = cutoff {
         stmt.query_map(params![limit, offset, cutoff], map_note)
             .map_err(|error| error.to_string())?
             .collect::<Result<Vec<_>, _>>()
@@ -169,6 +192,7 @@ pub fn list_notes(conn: &Connection, input: ListNotesInput) -> Result<Vec<Note>,
             .map_err(|error| error.to_string())?
     };
 
+    hydrate_notes(conn, &mut notes)?;
     Ok(notes)
 }
 
@@ -183,10 +207,46 @@ fn local_today_start_utc() -> DateTime<Utc> {
 }
 
 pub fn get_note(conn: &Connection, id: &str) -> Result<Note, String> {
-    conn.query_row("SELECT * FROM notes WHERE id = ?1", params![id], map_note)
+    let mut note = conn
+        .query_row("SELECT * FROM notes WHERE id = ?1", params![id], map_note)
         .optional()
         .map_err(|error| error.to_string())?
-        .ok_or_else(|| "纸条不存在。".to_string())
+        .ok_or_else(|| "纸条不存在。".to_string())?;
+    hydrate_note(conn, &mut note)?;
+    Ok(note)
+}
+
+#[allow(dead_code)]
+pub fn update_note_text(conn: &mut Connection, input: UpdateNoteTextInput) -> Result<Note, String> {
+    let raw_text = input.raw_text.trim();
+    if raw_text.is_empty() {
+        return Err("输入不能为空哦。".to_string());
+    }
+
+    let tx = conn.transaction().map_err(|error| error.to_string())?;
+    let is_deleted = tx
+        .query_row(
+            "SELECT is_deleted FROM notes WHERE id = ?1",
+            params![input.id],
+            |row| row.get::<_, i64>(0),
+        )
+        .optional()
+        .map_err(|error| error.to_string())?
+        .ok_or_else(|| "纸条不存在。".to_string())?;
+    if is_deleted == 1 {
+        return Err("请先恢复纸条，再编辑纸条。".to_string());
+    }
+
+    let now = Utc::now().to_rfc3339();
+    tx.execute(
+        "UPDATE notes SET raw_text = ?2, updated_at = ?3 WHERE id = ?1",
+        params![input.id, raw_text, now],
+    )
+    .map_err(|error| error.to_string())?;
+    refresh_note_fts(&tx, &input.id)?;
+    tx.commit().map_err(|error| error.to_string())?;
+
+    get_note(conn, &input.id)
 }
 
 pub fn toggle_favorite(conn: &Connection, id: &str) -> Result<Note, String> {
@@ -261,9 +321,124 @@ fn upsert_fts(
     Ok(())
 }
 
+pub(crate) fn refresh_note_fts(conn: &Connection, note_id: &str) -> Result<(), String> {
+    let (raw_text, summary) = conn
+        .query_row(
+            "SELECT raw_text, summary FROM notes WHERE id = ?1",
+            params![note_id],
+            |row| Ok((row.get::<_, String>(0)?, row.get::<_, Option<String>>(1)?)),
+        )
+        .optional()
+        .map_err(|error| error.to_string())?
+        .ok_or_else(|| "纸条不存在。".to_string())?;
+
+    let tags_text = conn
+        .query_row(
+            "SELECT group_concat(t.name, ' ')
+             FROM note_tags nt
+             JOIN tags t ON t.id = nt.tag_id
+             WHERE nt.note_id = ?1",
+            params![note_id],
+            |row| row.get::<_, Option<String>>(0),
+        )
+        .map_err(|error| error.to_string())?;
+    let topic_name = conn
+        .query_row(
+            "SELECT t.name
+             FROM notes n
+             JOIN topics t ON t.id = n.topic_id
+             WHERE n.id = ?1",
+            params![note_id],
+            |row| row.get::<_, String>(0),
+        )
+        .optional()
+        .map_err(|error| error.to_string())?;
+
+    upsert_fts(
+        conn,
+        note_id,
+        &raw_text,
+        summary.as_deref(),
+        tags_text.as_deref(),
+        topic_name.as_deref(),
+    )
+}
+
+fn hydrate_note(conn: &Connection, note: &mut Note) -> Result<(), String> {
+    hydrate_notes(conn, std::slice::from_mut(note))
+}
+
+pub(crate) fn hydrate_notes(conn: &Connection, notes: &mut [Note]) -> Result<(), String> {
+    if notes.is_empty() {
+        return Ok(());
+    }
+
+    let ids = notes.iter().map(|note| note.id.clone()).collect::<Vec<_>>();
+    let placeholders = std::iter::repeat("?")
+        .take(ids.len())
+        .collect::<Vec<_>>()
+        .join(", ");
+
+    let mut tags_by_note: HashMap<String, Vec<NoteTag>> = HashMap::new();
+    let tag_sql = format!(
+        "SELECT nt.note_id, t.id, t.name
+         FROM note_tags nt
+         JOIN tags t ON t.id = nt.tag_id
+         WHERE nt.note_id IN ({placeholders})
+         ORDER BY nt.created_at ASC, t.name ASC"
+    );
+    let mut tag_stmt = conn.prepare(&tag_sql).map_err(|error| error.to_string())?;
+    let tag_rows = tag_stmt
+        .query_map(params_from_iter(ids.iter()), |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                NoteTag {
+                    id: row.get(1)?,
+                    name: row.get(2)?,
+                },
+            ))
+        })
+        .map_err(|error| error.to_string())?;
+    for row in tag_rows {
+        let (note_id, tag) = row.map_err(|error| error.to_string())?;
+        tags_by_note.entry(note_id).or_default().push(tag);
+    }
+
+    let mut topics_by_note: HashMap<String, NoteTopic> = HashMap::new();
+    let topic_sql = format!(
+        "SELECT n.id, t.id, t.name
+         FROM notes n
+         JOIN topics t ON t.id = n.topic_id
+         WHERE n.id IN ({placeholders})"
+    );
+    let mut topic_stmt = conn
+        .prepare(&topic_sql)
+        .map_err(|error| error.to_string())?;
+    let topic_rows = topic_stmt
+        .query_map(params_from_iter(ids.iter()), |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                NoteTopic {
+                    id: row.get(1)?,
+                    name: row.get(2)?,
+                },
+            ))
+        })
+        .map_err(|error| error.to_string())?;
+    for row in topic_rows {
+        let (note_id, topic) = row.map_err(|error| error.to_string())?;
+        topics_by_note.insert(note_id, topic);
+    }
+
+    for note in notes {
+        note.tags = tags_by_note.remove(&note.id).unwrap_or_default();
+        note.topic = topics_by_note.remove(&note.id);
+    }
+
+    Ok(())
+}
+
 fn map_note(row: &Row<'_>) -> rusqlite::Result<Note> {
-    let tags_json: Option<String> = row.get("tags")?;
-    let tags = tags_json.and_then(|value| serde_json::from_str::<Vec<String>>(&value).ok());
     let source: String = row.get("source")?;
     let digest_status: String = row.get("digest_status")?;
 
@@ -277,8 +452,8 @@ fn map_note(row: &Row<'_>) -> rusqlite::Result<Note> {
         is_deleted: row.get::<_, i64>("is_deleted")? == 1,
         digest_status: DigestStatus::from_str(&digest_status),
         summary: row.get("summary")?,
-        tags,
-        category: row.get("category")?,
+        tags: Vec::new(),
+        topic: None,
     })
 }
 
@@ -289,12 +464,15 @@ pub(crate) fn map_note_for_search(row: &Row<'_>) -> rusqlite::Result<Note> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::core::tag_repository::{add_tag_to_note, create_tag};
+    use crate::core::topic_repository::{create_topic, set_note_topic};
+    use crate::db::run_migrations;
     use rusqlite::Connection;
 
     fn setup() -> Connection {
-        let conn = Connection::open_in_memory().unwrap();
-        conn.execute_batch(include_str!("../db/migrations/001_init.sql"))
-            .unwrap();
+        let mut conn = Connection::open_in_memory().unwrap();
+        conn.pragma_update(None, "foreign_keys", "ON").unwrap();
+        run_migrations(&mut conn).unwrap();
         conn
     }
 
@@ -341,6 +519,66 @@ mod tests {
 
         assert_eq!(note.raw_text, "从纸条箱后台创建");
         assert!(matches!(note.source, NoteSource::BackendNewNote));
+    }
+
+    #[test]
+    fn get_note_hydrates_real_tags_and_topic() {
+        let mut conn = setup();
+        let note = create_one(&mut conn, "带整理信息的纸条");
+        let tag = create_tag(&conn, "视频").unwrap();
+        let topic = create_topic(&conn, "项目").unwrap();
+        add_tag_to_note(&mut conn, &note.id, &tag.id).unwrap();
+        set_note_topic(&mut conn, &note.id, Some(&topic.id)).unwrap();
+
+        let hydrated = get_note(&conn, &note.id).unwrap();
+
+        assert_eq!(hydrated.tags.len(), 1);
+        assert_eq!(hydrated.tags[0].name, "视频");
+        assert_eq!(hydrated.topic.unwrap().name, "项目");
+    }
+
+    #[test]
+    fn update_note_text_trims_and_refreshes_fts() {
+        let mut conn = setup();
+        let note = create_one(&mut conn, "旧原文");
+
+        let updated = update_note_text(
+            &mut conn,
+            UpdateNoteTextInput {
+                id: note.id.clone(),
+                raw_text: "  新原文  ".to_string(),
+            },
+        )
+        .unwrap();
+
+        let fts_raw_text: String = conn
+            .query_row(
+                "SELECT raw_text FROM notes_fts WHERE note_id = ?1",
+                params![note.id],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(updated.raw_text, "新原文");
+        assert_eq!(fts_raw_text, "新原文");
+    }
+
+    #[test]
+    fn update_note_text_rejects_deleted_notes() {
+        let mut conn = setup();
+        let note = create_one(&mut conn, "回收站不能编辑");
+        delete_note(&conn, &note.id).unwrap();
+
+        assert_eq!(
+            update_note_text(
+                &mut conn,
+                UpdateNoteTextInput {
+                    id: note.id,
+                    raw_text: "恢复前不能改".to_string(),
+                },
+            )
+            .unwrap_err(),
+            "请先恢复纸条，再编辑纸条。"
+        );
     }
 
     #[test]

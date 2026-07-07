@@ -1,4 +1,5 @@
-use super::note_repository::{Note, NoteFilter};
+use super::note_repository::{self, Note, NoteFilter};
+use super::organization::normalize_organization_name;
 use chrono::{DateTime, Duration, Local, Utc};
 use rusqlite::{params, Connection};
 use serde::{Deserialize, Serialize};
@@ -27,8 +28,10 @@ pub struct SearchResult {
 pub enum MatchReason {
     #[serde(rename = "原文命中")]
     RawTextHit,
-    #[serde(rename = "FTS 命中")]
-    FtsHit,
+    #[serde(rename = "主题命中")]
+    TopicHit,
+    #[serde(rename = "标签命中")]
+    TagHit,
     #[serde(rename = "字符相似")]
     Similarity,
     #[serde(rename = "最近记录")]
@@ -41,6 +44,8 @@ struct ScoredNote {
     note: Note,
     like_score: f64,
     fts_score: f64,
+    topic_score: f64,
+    tag_score: f64,
     similarity_score: f64,
     recency_score: f64,
 }
@@ -66,14 +71,17 @@ pub fn search_notes(
 
     let mut scored = seed_notes(conn, query, scope)?;
     add_fts_scores(conn, query, scope, &mut scored)?;
+    hydrate_scored_notes(conn, &mut scored)?;
 
     let mut results = scored
         .into_values()
         .map(|item| {
-            let final_score = item.like_score * 0.35
-                + item.fts_score * 0.35
-                + item.similarity_score * 0.20
-                + item.recency_score * 0.10;
+            let final_score = item.like_score * 0.30
+                + item.fts_score * 0.24
+                + item.topic_score * 0.22
+                + item.tag_score * 0.20
+                + item.similarity_score * 0.10
+                + item.recency_score * 0.06;
             let match_reason = choose_reason(&item, scope);
             SearchResult {
                 snippet: make_snippet(&item.note.raw_text, query),
@@ -140,26 +148,42 @@ fn seed_notes(
             .map_err(|error| error.to_string())?
     };
     let query_lower = query.to_lowercase();
+    let normalized_query = normalize_organization_name(query);
+    let mut notes = rows
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|error| error.to_string())?;
+    note_repository::hydrate_notes(conn, &mut notes)?;
     let mut map = HashMap::new();
 
-    for note in rows {
-        let note = note.map_err(|error| error.to_string())?;
+    for note in notes {
         let text_lower = note.raw_text.to_lowercase();
         let like_score = if text_lower.contains(&query_lower) {
             1.0
         } else {
             0.0
         };
+        let topic_score = note
+            .topic
+            .as_ref()
+            .map(|topic| organization_match_score(&topic.name, &normalized_query, &query_lower))
+            .unwrap_or(0.0);
+        let tag_score = note
+            .tags
+            .iter()
+            .map(|tag| organization_match_score(&tag.name, &normalized_query, &query_lower))
+            .fold(0.0, f64::max);
         let similarity_score = simple_similarity(query, &note.raw_text);
         let recency_score = recency_score(&note.created_at);
 
-        if like_score > 0.0 || similarity_score > 0.16 {
+        if like_score > 0.0 || topic_score > 0.0 || tag_score > 0.0 || similarity_score > 0.16 {
             map.insert(
                 note.id.clone(),
                 ScoredNote {
                     note,
                     like_score,
                     fts_score: 0.0,
+                    topic_score,
+                    tag_score,
                     similarity_score,
                     recency_score,
                 },
@@ -227,6 +251,8 @@ fn add_fts_scores(
                 note: note.clone(),
                 like_score: 0.0,
                 fts_score,
+                topic_score: 0.0,
+                tag_score: 0.0,
                 similarity_score: simple_similarity(query, &note.raw_text),
                 recency_score: recency_score(&note.created_at),
             });
@@ -263,7 +289,7 @@ fn recent_notes(
         ),
     };
     let mut stmt = conn.prepare(&sql).map_err(|error| error.to_string())?;
-    let notes = if let Some(cutoff) = cutoff {
+    let mut notes = if let Some(cutoff) = cutoff {
         stmt.query_map(
             params![cutoff, limit as i64],
             super::note_repository::map_note_for_search,
@@ -280,6 +306,7 @@ fn recent_notes(
         .collect::<Result<Vec<_>, _>>()
         .map_err(|error| error.to_string())?
     };
+    note_repository::hydrate_notes(conn, &mut notes)?;
 
     Ok(notes
         .into_iter()
@@ -301,18 +328,49 @@ fn choose_reason(item: &ScoredNote, scope: NoteFilter) -> MatchReason {
         return MatchReason::Trash;
     }
 
-    if item.like_score >= item.fts_score
-        && item.like_score >= item.similarity_score
-        && item.like_score > 0.0
-    {
+    if item.like_score > 0.0 {
         MatchReason::RawTextHit
-    } else if item.fts_score >= item.similarity_score && item.fts_score > 0.0 {
-        MatchReason::FtsHit
+    } else if item.topic_score > 0.0 {
+        MatchReason::TopicHit
+    } else if item.tag_score > 0.0 {
+        MatchReason::TagHit
+    } else if item.fts_score > 0.0 {
+        MatchReason::RawTextHit
     } else if item.similarity_score > 0.0 {
         MatchReason::Similarity
     } else {
         MatchReason::Recent
     }
+}
+
+fn organization_match_score(name: &str, normalized_query: &str, query_lower: &str) -> f64 {
+    if normalized_query.is_empty() {
+        return 0.0;
+    }
+
+    let normalized_name = normalize_organization_name(name);
+    if normalized_name.contains(normalized_query) || name.to_lowercase().contains(query_lower) {
+        1.0
+    } else {
+        0.0
+    }
+}
+
+fn hydrate_scored_notes(
+    conn: &Connection,
+    scored: &mut HashMap<String, ScoredNote>,
+) -> Result<(), String> {
+    let mut notes = scored
+        .values()
+        .map(|item| item.note.clone())
+        .collect::<Vec<_>>();
+    note_repository::hydrate_notes(conn, &mut notes)?;
+    for note in notes {
+        if let Some(item) = scored.get_mut(&note.id) {
+            item.note = note;
+        }
+    }
+    Ok(())
 }
 
 fn simple_similarity(query: &str, text: &str) -> f64 {
@@ -392,12 +450,15 @@ fn round_score(score: f64) -> f64 {
 mod tests {
     use super::*;
     use crate::core::note_repository::{create_note, CreateNoteInput};
+    use crate::core::tag_repository::{add_tag_to_note, create_tag};
+    use crate::core::topic_repository::{create_topic, set_note_topic};
+    use crate::db::run_migrations;
     use rusqlite::Connection;
 
     fn setup() -> Connection {
-        let conn = Connection::open_in_memory().unwrap();
-        conn.execute_batch(include_str!("../db/migrations/001_init.sql"))
-            .unwrap();
+        let mut conn = Connection::open_in_memory().unwrap();
+        conn.pragma_update(None, "foreign_keys", "ON").unwrap();
+        run_migrations(&mut conn).unwrap();
         conn
     }
 
@@ -550,6 +611,97 @@ mod tests {
 
         assert_eq!(results.len(), 1);
         assert!(results[0].note.is_favorite);
+    }
+
+    #[test]
+    fn search_matches_topic_names_with_topic_reason() {
+        let mut conn = setup();
+        let note = create_note(
+            &mut conn,
+            CreateNoteInput {
+                raw_text: "这个纸条原文没有目标词".to_string(),
+                source: None,
+            },
+        )
+        .unwrap();
+        let topic = create_topic(&conn, "视频").unwrap();
+        set_note_topic(&mut conn, &note.id, Some(&topic.id)).unwrap();
+
+        let results = search_notes(
+            &conn,
+            SearchNotesInput {
+                query: "视频".to_string(),
+                limit: None,
+                include_deleted: None,
+                scope: None,
+            },
+        )
+        .unwrap();
+
+        assert_eq!(results.len(), 1);
+        assert_eq!(results[0].note.id, note.id);
+        assert!(matches!(results[0].match_reason, MatchReason::TopicHit));
+    }
+
+    #[test]
+    fn search_matches_tag_names_with_tag_reason() {
+        let mut conn = setup();
+        let note = create_note(
+            &mut conn,
+            CreateNoteInput {
+                raw_text: "这个纸条原文没有目标词".to_string(),
+                source: None,
+            },
+        )
+        .unwrap();
+        let tag = create_tag(&conn, "视频").unwrap();
+        add_tag_to_note(&mut conn, &note.id, &tag.id).unwrap();
+
+        let results = search_notes(
+            &conn,
+            SearchNotesInput {
+                query: "视频".to_string(),
+                limit: None,
+                include_deleted: None,
+                scope: None,
+            },
+        )
+        .unwrap();
+
+        assert_eq!(results.len(), 1);
+        assert_eq!(results[0].note.id, note.id);
+        assert!(matches!(results[0].match_reason, MatchReason::TagHit));
+    }
+
+    #[test]
+    fn raw_text_reason_wins_over_topic_and_tag_reasons() {
+        let mut conn = setup();
+        let note = create_note(
+            &mut conn,
+            CreateNoteInput {
+                raw_text: "视频原文命中优先".to_string(),
+                source: None,
+            },
+        )
+        .unwrap();
+        let tag = create_tag(&conn, "视频").unwrap();
+        let topic = create_topic(&conn, "视频").unwrap();
+        add_tag_to_note(&mut conn, &note.id, &tag.id).unwrap();
+        set_note_topic(&mut conn, &note.id, Some(&topic.id)).unwrap();
+
+        let results = search_notes(
+            &conn,
+            SearchNotesInput {
+                query: "视频".to_string(),
+                limit: None,
+                include_deleted: None,
+                scope: None,
+            },
+        )
+        .unwrap();
+
+        assert_eq!(results.len(), 1);
+        assert!(matches!(results[0].match_reason, MatchReason::RawTextHit));
     }
 
     #[test]

@@ -89,6 +89,8 @@ pub fn rename_tag(conn: &Connection, id: &str, name: &str) -> Result<Tag, String
         params![current.id, name, normalized_name, now],
     )
     .map_err(|error| error.to_string())?;
+    touch_notes_for_tag(conn, id, &now)?;
+    refresh_notes_for_tag(conn, id)?;
 
     get_tag(conn, id)
 }
@@ -99,13 +101,26 @@ pub fn delete_tags(conn: &mut Connection, ids: &[String]) -> Result<usize, Strin
     }
 
     let tx = conn.transaction().map_err(|error| error.to_string())?;
+    let now = Utc::now().to_rfc3339();
+    let mut affected_note_ids = Vec::new();
     let mut deleted = 0;
     for id in ids {
+        affected_note_ids.extend(note_ids_for_tag(&tx, id)?);
         tx.execute("DELETE FROM note_tags WHERE tag_id = ?1", params![id])
             .map_err(|error| error.to_string())?;
         deleted += tx
             .execute("DELETE FROM tags WHERE id = ?1", params![id])
             .map_err(|error| error.to_string())?;
+    }
+    affected_note_ids.sort();
+    affected_note_ids.dedup();
+    for note_id in affected_note_ids {
+        tx.execute(
+            "UPDATE notes SET updated_at = ?2 WHERE id = ?1",
+            params![note_id, now],
+        )
+        .map_err(|error| error.to_string())?;
+        note_repository::refresh_note_fts(&tx, &note_id)?;
     }
     tx.commit().map_err(|error| error.to_string())?;
     Ok(deleted)
@@ -164,6 +179,7 @@ pub fn add_tag_to_note(conn: &mut Connection, note_id: &str, tag_id: &str) -> Re
     )
     .map_err(|error| error.to_string())?;
     touch_note_and_tag(&tx, note_id, tag_id, &now)?;
+    note_repository::refresh_note_fts(&tx, note_id)?;
     tx.commit().map_err(|error| error.to_string())?;
     Ok(())
 }
@@ -186,6 +202,7 @@ pub fn remove_tag_from_note(
     if deleted > 0 {
         let now = Utc::now().to_rfc3339();
         touch_note_and_tag(&tx, note_id, tag_id, &now)?;
+        note_repository::refresh_note_fts(&tx, note_id)?;
     }
     tx.commit().map_err(|error| error.to_string())?;
     Ok(())
@@ -307,6 +324,35 @@ fn touch_note_and_tag(
         params![tag_id, now],
     )
     .map_err(|error| error.to_string())?;
+    Ok(())
+}
+
+fn note_ids_for_tag(conn: &Connection, tag_id: &str) -> Result<Vec<String>, String> {
+    let mut stmt = conn
+        .prepare("SELECT note_id FROM note_tags WHERE tag_id = ?1")
+        .map_err(|error| error.to_string())?;
+    let rows = stmt
+        .query_map(params![tag_id], |row| row.get::<_, String>(0))
+        .map_err(|error| error.to_string())?;
+    rows.collect::<Result<Vec<_>, _>>()
+        .map_err(|error| error.to_string())
+}
+
+fn touch_notes_for_tag(conn: &Connection, tag_id: &str, now: &str) -> Result<(), String> {
+    conn.execute(
+        "UPDATE notes
+         SET updated_at = ?2
+         WHERE id IN (SELECT note_id FROM note_tags WHERE tag_id = ?1)",
+        params![tag_id, now],
+    )
+    .map_err(|error| error.to_string())?;
+    Ok(())
+}
+
+fn refresh_notes_for_tag(conn: &Connection, tag_id: &str) -> Result<(), String> {
+    for note_id in note_ids_for_tag(conn, tag_id)? {
+        note_repository::refresh_note_fts(conn, &note_id)?;
+    }
     Ok(())
 }
 
