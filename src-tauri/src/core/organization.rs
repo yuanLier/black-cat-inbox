@@ -1,5 +1,7 @@
 #![allow(dead_code)]
 
+use rusqlite::{params, Connection, OptionalExtension};
+
 pub(crate) const MAX_ORGANIZATION_NAME_UNITS: usize = 24;
 
 pub(crate) fn validate_organization_name(
@@ -37,6 +39,24 @@ pub(crate) fn display_width_units(value: &str) -> usize {
         .chars()
         .map(|ch| if ch.is_ascii() { 1 } else { 3 })
         .sum()
+}
+
+pub(crate) fn ensure_note_can_be_organized(conn: &Connection, note_id: &str) -> Result<(), String> {
+    let is_deleted = conn
+        .query_row(
+            "SELECT is_deleted FROM notes WHERE id = ?1",
+            params![note_id],
+            |row| row.get::<_, i64>(0),
+        )
+        .optional()
+        .map_err(|error| error.to_string())?
+        .ok_or_else(|| "纸条不存在。".to_string())?;
+
+    if is_deleted == 1 {
+        return Err("请先恢复纸条，再整理标签和主题。".to_string());
+    }
+
+    Ok(())
 }
 
 #[cfg(test)]

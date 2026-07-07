@@ -17,6 +17,10 @@ const MIGRATIONS: &[Migration] = &[
         version: "002_tags",
         sql: include_str!("migrations/002_tags.sql"),
     },
+    Migration {
+        version: "003_topics",
+        sql: include_str!("migrations/003_topics.sql"),
+    },
 ];
 
 pub struct AppState {
@@ -99,7 +103,7 @@ mod tests {
     }
 
     #[test]
-    fn migrations_create_the_tag_schema_on_empty_databases() {
+    fn migrations_create_the_organization_schema_on_empty_databases() {
         let mut conn = setup();
         run_migrations(&mut conn).unwrap();
 
@@ -117,9 +121,25 @@ mod tests {
                 |row| row.get(0),
             )
             .unwrap();
+        let topic_table_exists: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'topics'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        let topic_column_exists: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM pragma_table_info('notes') WHERE name = 'topic_id'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
 
         assert_eq!(tag_table_exists, 1);
         assert_eq!(note_tags_table_exists, 1);
+        assert_eq!(topic_table_exists, 1);
+        assert_eq!(topic_column_exists, 1);
     }
 
     #[test]
@@ -150,9 +170,17 @@ mod tests {
                 |row| row.get(0),
             )
             .unwrap();
+        let topic_column_exists: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM pragma_table_info('notes') WHERE name = 'topic_id'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
 
         assert_eq!(note_count, 1);
         assert_eq!(tag_table_exists, 1);
+        assert_eq!(topic_column_exists, 1);
     }
 
     #[test]
