@@ -5,14 +5,17 @@ import userEvent from "@testing-library/user-event";
 const api = vi.hoisted(() => ({
   created: false,
   addTagToNote: vi.fn(),
+  countUntaggedNotes: vi.fn(),
   createTag: vi.fn(),
   createTopic: vi.fn(),
   createNote: vi.fn(),
   deleteNote: vi.fn(),
   getNote: vi.fn(),
+  listNotesByTag: vi.fn(),
   listNotes: vi.fn(),
   listTags: vi.fn(),
   listTopics: vi.fn(),
+  listUntaggedNotes: vi.fn(),
   listenToNotesChanged: vi.fn(),
   listenToSearchResultOpen: vi.fn(),
   listenToPetFeedback: vi.fn(),
@@ -64,10 +67,13 @@ vi.mock("../modules/notes/noteApi", () => ({
 }));
 vi.mock("../modules/organization/organizationApi", () => ({
   addTagToNote: api.addTagToNote,
+  countUntaggedNotes: api.countUntaggedNotes,
   createTag: api.createTag,
   createTopic: api.createTopic,
+  listNotesByTag: api.listNotesByTag,
   listTags: api.listTags,
   listTopics: api.listTopics,
+  listUntaggedNotes: api.listUntaggedNotes,
   removeTagFromNote: api.removeTagFromNote,
   setNoteTopic: api.setNoteTopic,
 }));
@@ -92,32 +98,50 @@ vi.mock("../modules/app/windowApi", () => ({
 
 vi.mock("../components/notes/NotesLayout", () => ({
   NotesLayout: (props: {
+    activeView: "all" | "today" | "week" | "favorite" | "trash" | "tags";
     notes: Array<{ rawText: string }>;
-    selectedNote: { rawText: string } | null;
+    selectedNote: (typeof newNote & { tags?: Array<{ id: string; name: string }> }) | null;
     query: string;
     counts: Record<string, number>;
     listTitle: string;
     listSubtitle: string;
+    tagWorkbench: {
+      query: string;
+      selectedTagId: string | null;
+      tags: Array<{ id: string; name: string; noteCount: number }>;
+      onQueryChange: (query: string) => void;
+      onSelectTag: (tagId: string | null) => void;
+    } | null;
     onFilterChange: (filter: "all" | "today" | "week" | "favorite" | "trash") => void;
+    onOpenTagWorkbench: () => void;
     onQueryChange: (query: string) => void;
     onOpenCapture: () => void;
     onToggleFavorite: (note: typeof newNote) => void;
     onDelete: (note: typeof newNote) => void;
+    onRemoveTag: (note: typeof newNote, tagId: string) => void;
     onPurge: () => void;
     onRestore: (note: typeof newNote) => void;
   }) => (
     <div>
       <button onClick={props.onOpenCapture}>打开喂猫猫</button>
+      <button onClick={props.onOpenTagWorkbench}>打开标签工作台</button>
       <button onClick={() => props.onQueryChange("喂喂猫猫")}>输入搜索词</button>
       <button onClick={() => props.onQueryChange("")}>清空搜索词</button>
       <button onClick={() => props.onFilterChange("favorite")}>切到收藏</button>
       <button onClick={() => props.onFilterChange("today")}>切到今天</button>
+      <button onClick={() => props.tagWorkbench?.onSelectTag(null)}>选择未打标</button>
+      <button onClick={() => props.tagWorkbench?.onSelectTag("tag-video")}>选择视频标签</button>
+      <button onClick={() => props.tagWorkbench?.onQueryChange("视")}>输入标签搜索词</button>
+      <button onClick={() => props.selectedNote && props.onRemoveTag(props.selectedNote, "tag-video")}>移除当前标签</button>
       <button onClick={() => props.onToggleFavorite(newNote)}>收藏纸条</button>
       <button onClick={() => props.onDelete(newNote)}>移入回收站</button>
       <button onClick={() => props.onRestore({ ...newNote, isDeleted: true })}>恢复纸条</button>
       <button onClick={props.onPurge}>清空回收站</button>
+      <span>activeView:{props.activeView}</span>
       <span>all:{props.counts.all}</span>
       <span>query:{props.query}</span>
+      <span>tagQuery:{props.tagWorkbench?.query ?? "none"}</span>
+      <span>selectedTag:{props.tagWorkbench?.selectedTagId ?? "untagged"}</span>
       <span>title:{props.listTitle}</span>
       <span>subtitle:{props.listSubtitle}</span>
       <span>selected:{props.selectedNote?.rawText ?? "none"}</span>
@@ -161,14 +185,17 @@ describe("MainInboxApp", () => {
     window.history.replaceState({}, "", "/");
     api.created = false;
     api.addTagToNote.mockReset();
+    api.countUntaggedNotes.mockReset();
     api.createTag.mockReset();
     api.createTopic.mockReset();
     api.createNote.mockReset();
     api.deleteNote.mockReset();
     api.getNote.mockReset();
+    api.listNotesByTag.mockReset();
     api.listNotes.mockReset();
     api.listTags.mockReset();
     api.listTopics.mockReset();
+    api.listUntaggedNotes.mockReset();
     api.listenToNotesChanged.mockReset();
     api.listenToSearchResultOpen.mockReset();
     api.notesChangedListener = undefined;
@@ -192,8 +219,11 @@ describe("MainInboxApp", () => {
     api.showMainWindow.mockReset();
     api.showMainWindow.mockResolvedValue(undefined);
     api.getNote.mockResolvedValue(newNote);
+    api.countUntaggedNotes.mockResolvedValue(0);
+    api.listNotesByTag.mockResolvedValue([]);
     api.listTags.mockResolvedValue([]);
     api.listTopics.mockResolvedValue([]);
+    api.listUntaggedNotes.mockResolvedValue([]);
     api.listNotes.mockImplementation(async () => api.created ? [newNote] : []);
     api.searchNotes.mockResolvedValue([]);
   });
@@ -331,6 +361,99 @@ describe("MainInboxApp", () => {
     await waitFor(() => expect(screen.getByText("title:收藏")).toBeInTheDocument());
     expect(screen.getByText("query:")).toBeInTheDocument();
     expect(screen.getByText("收藏纸条")).toBeInTheDocument();
+  });
+
+  it("打开标签工作台后默认展示未打标纸条", async () => {
+    const untaggedNote = { ...newNote, id: "untagged-note", rawText: "还没打标签的纸条" };
+    api.countUntaggedNotes.mockResolvedValue(1);
+    api.listTags.mockResolvedValue([
+      { id: "tag-video", name: "视频", createdAt: "2026-07-08T00:00:00Z", updatedAt: "2026-07-08T00:00:00Z", noteCount: 2 },
+    ]);
+    api.listUntaggedNotes.mockResolvedValue([untaggedNote]);
+    render(<App />);
+
+    await userEvent.click(screen.getByRole("button", { name: "打开标签工作台" }));
+
+    await waitFor(() => expect(api.listUntaggedNotes).toHaveBeenCalled());
+    expect(screen.getByText("activeView:tags")).toBeInTheDocument();
+    expect(screen.getByText("selectedTag:untagged")).toBeInTheDocument();
+    expect(screen.getByText("title:未打标")).toBeInTheDocument();
+    expect(screen.getByText("subtitle:标签工作台 · 1 张日常纸条")).toBeInTheDocument();
+    expect(screen.getByText("还没打标签的纸条")).toBeInTheDocument();
+  });
+
+  it("在标签工作台选择真实标签后按标签列出纸条", async () => {
+    const videoNote = {
+      ...newNote,
+      id: "video-note",
+      rawText: "视频剪辑灵感",
+      tags: [{ id: "tag-video", name: "视频" }],
+    };
+    api.listTags.mockResolvedValue([
+      { id: "tag-video", name: "视频", createdAt: "2026-07-08T00:00:00Z", updatedAt: "2026-07-08T00:00:00Z", noteCount: 1 },
+    ]);
+    api.listNotesByTag.mockResolvedValue([videoNote]);
+    render(<App />);
+
+    await userEvent.click(screen.getByRole("button", { name: "打开标签工作台" }));
+    await userEvent.click(screen.getByRole("button", { name: "选择视频标签" }));
+
+    await waitFor(() => expect(api.listNotesByTag).toHaveBeenCalledWith("tag-video"));
+    expect(screen.getByText("selectedTag:tag-video")).toBeInTheDocument();
+    expect(screen.getByText("title:视频")).toBeInTheDocument();
+    expect(screen.getByText("视频剪辑灵感")).toBeInTheDocument();
+  });
+
+  it("标签工作台顶部搜索跳回全局纸条搜索", async () => {
+    const globalNote = { ...newNote, id: "global-note", rawText: "视频之外的全局灵感" };
+    api.listUntaggedNotes.mockResolvedValue([{ ...newNote, rawText: "未打标纸条" }]);
+    api.searchNotes.mockResolvedValue([
+      { note: globalNote, score: 1, matchReason: "标签命中", snippet: globalNote.rawText },
+    ]);
+    render(<App />);
+
+    await userEvent.click(screen.getByRole("button", { name: "打开标签工作台" }));
+    await waitFor(() => expect(screen.getByText("activeView:tags")).toBeInTheDocument());
+    await userEvent.click(screen.getByRole("button", { name: "输入搜索词" }));
+
+    await waitFor(() => expect(api.searchNotes).toHaveBeenCalledWith(expect.objectContaining({ scope: "all", includeDeleted: false })));
+    expect(screen.getByText("activeView:all")).toBeInTheDocument();
+    expect(screen.getByText("title:搜索结果")).toBeInTheDocument();
+    expect(screen.getByText("subtitle:猫猫为你找到了「全部纸条」中按原文命中、字符相似与时间排序的纸条")).toBeInTheDocument();
+  });
+
+  it("当前纸条移出所选标签后立即离开工作台列表", async () => {
+    const taggedNote = {
+      ...newNote,
+      id: "tagged-note",
+      rawText: "带视频标签的纸条",
+      tags: [{ id: "tag-video", name: "视频" }],
+    };
+    const nextNote = {
+      ...newNote,
+      id: "next-note",
+      rawText: "下一张视频纸条",
+      tags: [{ id: "tag-video", name: "视频" }],
+    };
+    api.listTags.mockResolvedValue([
+      { id: "tag-video", name: "视频", createdAt: "2026-07-08T00:00:00Z", updatedAt: "2026-07-08T00:00:00Z", noteCount: 2 },
+    ]);
+    api.listNotesByTag
+      .mockResolvedValueOnce([taggedNote])
+      .mockResolvedValueOnce([nextNote]);
+    api.getNote.mockResolvedValue({ ...taggedNote, tags: [] });
+    api.removeTagFromNote.mockResolvedValue(undefined);
+    render(<App />);
+
+    await userEvent.click(screen.getByRole("button", { name: "打开标签工作台" }));
+    await userEvent.click(screen.getByRole("button", { name: "选择视频标签" }));
+    await waitFor(() => expect(screen.getByText("selected:带视频标签的纸条")).toBeInTheDocument());
+
+    await userEvent.click(screen.getByRole("button", { name: "移除当前标签" }));
+
+    await waitFor(() => expect(api.removeTagFromNote).toHaveBeenCalledWith("tagged-note", "tag-video"));
+    await waitFor(() => expect(screen.getByText("selected:下一张视频纸条")).toBeInTheDocument());
+    expect(screen.queryByText("带视频标签的纸条,下一张视频纸条")).not.toBeInTheDocument();
   });
 
   it("收藏、移入回收站和恢复后刷新纸条箱", async () => {

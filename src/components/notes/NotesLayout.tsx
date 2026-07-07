@@ -6,10 +6,20 @@ import { Icon } from "../ui/Icon";
 import { Kbd } from "../ui/Kbd";
 import { NoteDetail } from "./NoteDetail";
 import { NotesList } from "./NotesList";
-import { NotesSidebar } from "./NotesSidebar";
+import { NotesSidebar, type SidebarView } from "./NotesSidebar";
 import appIconUrl from "../../assets/petbox-app-icon.svg";
 
+type TagWorkbenchState = {
+  query: string;
+  selectedTagId: string | null;
+  untaggedCount: number;
+  tags: TagWithCount[];
+  onQueryChange: (query: string) => void;
+  onSelectTag: (tagId: string | null) => void;
+};
+
 type NotesLayoutProps = {
+  activeView: SidebarView;
   filter: NoteFilter;
   query: string;
   notes: Note[];
@@ -18,7 +28,9 @@ type NotesLayoutProps = {
   counts: Record<NoteFilter, number>;
   listTitle: string;
   listSubtitle: string;
+  tagWorkbench: TagWorkbenchState | null;
   onFilterChange: (filter: NoteFilter) => void;
+  onOpenTagWorkbench: () => void;
   onQueryChange: (query: string) => void;
   onOpenCapture: () => void;
   onOpenSearch: () => void;
@@ -39,6 +51,8 @@ type NotesLayoutProps = {
 };
 
 export function NotesLayout(props: NotesLayoutProps) {
+  const tagWorkbench = props.tagWorkbench ? <TagWorkbenchPanel {...props.tagWorkbench} /> : null;
+
   return (
     <section className="mac-window">
       <div className="titlebar" aria-label="窗口栏" data-tauri-drag-region>
@@ -95,7 +109,13 @@ export function NotesLayout(props: NotesLayoutProps) {
         </header>
 
         <div className="workspace">
-          <NotesSidebar activeFilter={props.filter} counts={props.counts} onChange={props.onFilterChange} />
+          <NotesSidebar
+            activeView={props.activeView}
+            counts={props.counts}
+            tagCount={props.tags.length}
+            onFilterChange={props.onFilterChange}
+            onOpenTagWorkbench={props.onOpenTagWorkbench}
+          />
           <NotesList
             title={props.listTitle}
             subtitle={props.listSubtitle}
@@ -103,6 +123,8 @@ export function NotesLayout(props: NotesLayoutProps) {
             selectedId={props.selectedNote?.id ?? null}
             searchResults={props.searchResults}
             filter={props.filter}
+            headerAddon={tagWorkbench}
+            emptyCopy={props.tagWorkbench ? TAG_WORKBENCH_EMPTY_COPY : undefined}
             onSelect={props.onSelectNote}
           />
           <NoteDetail
@@ -129,5 +151,48 @@ export function NotesLayout(props: NotesLayoutProps) {
         </div>
       </div>
     </section>
+  );
+}
+
+const TAG_WORKBENCH_EMPTY_COPY = {
+  title: "这里还没有纸条。",
+  description: "换一个标签，或者在右侧给纸条重新整理。"
+};
+
+function TagWorkbenchPanel({ query, selectedTagId, untaggedCount, tags, onQueryChange, onSelectTag }: TagWorkbenchState) {
+  const cleanQuery = query.trim().toLowerCase();
+  const showUntagged = !cleanQuery || "未打标".includes(cleanQuery);
+  const visibleTags = tags.filter((tag) => tag.name.toLowerCase().includes(cleanQuery));
+
+  return (
+    <div className="tag-workbench" aria-label="标签工作台">
+      <label className="workbench-search" htmlFor="tagWorkbenchSearch">
+        <Icon name="search" />
+        <input
+          id="tagWorkbenchSearch"
+          type="text"
+          placeholder="搜索标签"
+          autoComplete="off"
+          value={query}
+          onChange={(event) => onQueryChange(event.target.value)}
+        />
+      </label>
+
+      <div className="workbench-items">
+        {showUntagged ? (
+          <button className="workbench-item" data-active={selectedTagId === null} type="button" onClick={() => onSelectTag(null)}>
+            <span>未打标</span>
+            <span className="count">{untaggedCount}</span>
+          </button>
+        ) : null}
+        {visibleTags.map((tag) => (
+          <button key={tag.id} className="workbench-item" data-active={selectedTagId === tag.id} type="button" onClick={() => onSelectTag(tag.id)}>
+            <span>{tag.name}</span>
+            <span className="count">{tag.noteCount}</span>
+          </button>
+        ))}
+        {!showUntagged && visibleTags.length === 0 ? <p className="workbench-empty">没有匹配的标签</p> : null}
+      </div>
+    </div>
   );
 }

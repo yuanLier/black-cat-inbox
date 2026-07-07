@@ -15,6 +15,7 @@ const counts: Record<NoteFilter, number> = {
 function renderLayout(overrides: Partial<Parameters<typeof NotesLayout>[0]> = {}) {
   return render(
     <NotesLayout
+      activeView="all"
       filter="all"
       query=""
       notes={[]}
@@ -23,7 +24,9 @@ function renderLayout(overrides: Partial<Parameters<typeof NotesLayout>[0]> = {}
       counts={counts}
       listTitle="全部纸条"
       listSubtitle="按创建时间倒序排列"
+      tagWorkbench={null}
       onFilterChange={vi.fn()}
+      onOpenTagWorkbench={vi.fn()}
       onQueryChange={vi.fn()}
       onOpenCapture={vi.fn()}
       onOpenSearch={vi.fn()}
@@ -60,5 +63,39 @@ describe("NotesLayout", () => {
 
     expect(onQueryChange).toHaveBeenCalledWith("");
     expect(onOpenSearch).not.toHaveBeenCalled();
+  });
+
+  it("renders and filters the tag workbench panel", async () => {
+    const onTagQueryChange = vi.fn();
+    const onSelectTag = vi.fn();
+    renderLayout({
+      activeView: "tags",
+      listTitle: "未打标",
+      listSubtitle: "标签工作台 · 2 张日常纸条",
+      tags: [
+        { id: "tag-video", name: "视频", createdAt: "2026-07-08T00:00:00Z", updatedAt: "2026-07-08T00:00:00Z", noteCount: 3 },
+        { id: "tag-book", name: "读书", createdAt: "2026-07-08T00:00:00Z", updatedAt: "2026-07-08T00:00:00Z", noteCount: 1 },
+      ],
+      tagWorkbench: {
+        query: "",
+        selectedTagId: null,
+        untaggedCount: 2,
+        tags: [
+          { id: "tag-video", name: "视频", createdAt: "2026-07-08T00:00:00Z", updatedAt: "2026-07-08T00:00:00Z", noteCount: 3 },
+          { id: "tag-book", name: "读书", createdAt: "2026-07-08T00:00:00Z", updatedAt: "2026-07-08T00:00:00Z", noteCount: 1 },
+        ],
+        onQueryChange: onTagQueryChange,
+        onSelectTag,
+      },
+    });
+
+    await userEvent.type(screen.getByPlaceholderText("搜索标签"), "视");
+    expect(onTagQueryChange).toHaveBeenCalledWith("视");
+
+    await userEvent.click(screen.getByRole("button", { name: "未打标 2" }));
+    expect(onSelectTag).toHaveBeenCalledWith(null);
+
+    await userEvent.click(screen.getByRole("button", { name: "视频 3" }));
+    expect(onSelectTag).toHaveBeenCalledWith("tag-video");
   });
 });

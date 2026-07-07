@@ -15,7 +15,7 @@ const counts: Record<NoteFilter, number> = {
 describe("NotesSidebar", () => {
   it("renders all five filter buttons with counts", () => {
     render(
-      <NotesSidebar activeFilter="all" counts={counts} onChange={vi.fn()} />,
+      <NotesSidebar activeView="all" counts={counts} tagCount={2} onFilterChange={vi.fn()} onOpenTagWorkbench={vi.fn()} />,
     );
 
     expect(screen.getByText("全部纸条")).toBeDefined();
@@ -27,13 +27,13 @@ describe("NotesSidebar", () => {
     expect(screen.getByText("12")).toBeDefined();
     expect(screen.getByText("3")).toBeDefined();
     expect(screen.getByText("7")).toBeDefined();
-    expect(screen.getByText("2")).toBeDefined();
+    expect(screen.getAllByText("2").length).toBe(2);
     expect(screen.getByText("4")).toBeDefined();
   });
 
   it("marks the active filter", () => {
     render(
-      <NotesSidebar activeFilter="favorite" counts={counts} onChange={vi.fn()} />,
+      <NotesSidebar activeView="favorite" counts={counts} tagCount={2} onFilterChange={vi.fn()} onOpenTagWorkbench={vi.fn()} />,
     );
 
     const favBtn = screen.getByText("收藏").closest("button")!;
@@ -44,26 +44,47 @@ describe("NotesSidebar", () => {
   });
 
   it("calls onChange with the correct filter key", async () => {
-    const onChange = vi.fn();
+    const onFilterChange = vi.fn();
     render(
-      <NotesSidebar activeFilter="all" counts={counts} onChange={onChange} />,
+      <NotesSidebar activeView="all" counts={counts} tagCount={2} onFilterChange={onFilterChange} onOpenTagWorkbench={vi.fn()} />,
     );
 
     await userEvent.click(screen.getByText("回收站"));
-    expect(onChange).toHaveBeenCalledWith("trash");
+    expect(onFilterChange).toHaveBeenCalledWith("trash");
 
     await userEvent.click(screen.getByText("今天"));
-    expect(onChange).toHaveBeenCalledWith("today");
+    expect(onFilterChange).toHaveBeenCalledWith("today");
 
-    expect(onChange).toHaveBeenCalledTimes(2);
+    expect(onFilterChange).toHaveBeenCalledTimes(2);
+  });
+
+  it("opens the tag workbench from the organization section", async () => {
+    const onOpenTagWorkbench = vi.fn();
+    render(
+      <NotesSidebar activeView="all" counts={counts} tagCount={2} onFilterChange={vi.fn()} onOpenTagWorkbench={onOpenTagWorkbench} />,
+    );
+
+    await userEvent.click(screen.getByText("标签"));
+
+    expect(onOpenTagWorkbench).toHaveBeenCalledOnce();
+    expect(screen.getByText("标签").closest("button")).toHaveTextContent("2");
+  });
+
+  it("marks the tag workbench active", () => {
+    render(
+      <NotesSidebar activeView="tags" counts={counts} tagCount={2} onFilterChange={vi.fn()} onOpenTagWorkbench={vi.fn()} />,
+    );
+
+    const tagBtn = screen.getByText("标签").closest("button")!;
+    expect(tagBtn.getAttribute("data-active")).toBe("true");
   });
 
   it("renders future extension entries as disabled", () => {
     render(
-      <NotesSidebar activeFilter="all" counts={counts} onChange={vi.fn()} />,
+      <NotesSidebar activeView="all" counts={counts} tagCount={2} onFilterChange={vi.fn()} onOpenTagWorkbench={vi.fn()} />,
     );
 
-    for (const label of ["待消化", "标签", "主题", "灵感回顾"]) {
+    for (const label of ["待消化", "主题", "灵感回顾"]) {
       const btn = screen.getByText(label).closest("button")!;
       expect(btn).toBeDisabled();
     }
@@ -71,7 +92,7 @@ describe("NotesSidebar", () => {
 
   it("shows future note disclaimer", () => {
     render(
-      <NotesSidebar activeFilter="all" counts={counts} onChange={vi.fn()} />,
+      <NotesSidebar activeView="all" counts={counts} tagCount={2} onFilterChange={vi.fn()} onOpenTagWorkbench={vi.fn()} />,
     );
     expect(
       screen.getByText("灰色入口仅表示结构预留，当前不可用。"),
@@ -87,9 +108,9 @@ describe("NotesSidebar", () => {
       trash: 0,
     };
     render(
-      <NotesSidebar activeFilter="all" counts={zero} onChange={vi.fn()} />,
+      <NotesSidebar activeView="all" counts={zero} tagCount={0} onFilterChange={vi.fn()} onOpenTagWorkbench={vi.fn()} />,
     );
 
-    expect(screen.getAllByText("0").length).toBe(5);
+    expect(screen.getAllByText("0").length).toBe(6);
   });
 });

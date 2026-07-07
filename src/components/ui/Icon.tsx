@@ -1,5 +1,5 @@
 type IconProps = {
-  name: "search" | "plus" | "trash" | "rotate" | "copy" | "box" | "clock" | "heart" | "archive" | "spark";
+  name: "search" | "plus" | "trash" | "rotate" | "copy" | "box" | "clock" | "heart" | "archive" | "spark" | "tag";
 };
 
 export function Icon({ name }: IconProps) {
@@ -18,7 +18,8 @@ export function Icon({ name }: IconProps) {
     clock: <path d="M12 7v5l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />,
     heart: <path d="M20.8 8.7c0 5.3-8.8 10.1-8.8 10.1S3.2 14 3.2 8.7A4.7 4.7 0 0 1 12 6.2a4.7 4.7 0 0 1 8.8 2.5Z" />,
     archive: <path d="M4 5h16v4H4zM6 9v10h12V9M10 13h4" />,
-    spark: <path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3ZM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8L19 16Z" />
+    spark: <path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3ZM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8L19 16Z" />,
+    tag: <path d="M20 13.5 13.5 20a2 2 0 0 1-2.8 0L4 13.3V4h9.3l6.7 6.7a2 2 0 0 1 0 2.8ZM8 8h.01" />
   };
 
   return (

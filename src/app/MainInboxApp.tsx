@@ -8,10 +8,13 @@ import { createNote, deleteNote, getNote, listNotes, purgeTrash, restoreNote, to
 import type { Note, NoteFilter } from "../modules/notes/noteTypes";
 import {
   addTagToNote,
+  countUntaggedNotes,
   createTag,
   createTopic,
+  listNotesByTag,
   listTags,
   listTopics,
+  listUntaggedNotes,
   removeTagFromNote,
   setNoteTopic,
 } from "../modules/organization/organizationApi";
@@ -35,8 +38,14 @@ const FILTER_TITLES: Record<NoteFilter, string> = {
 
 const OPEN_SEARCH_RESULT_DELAY_MS = 140;
 
+type MainView = NoteFilter | "tags";
+type RefreshListOptions = {
+  keepMissingPreferred?: boolean;
+};
+
 export function MainInboxApp() {
   const [filter, setFilter] = useState<NoteFilter>("all");
+  const [activeView, setActiveView] = useState<MainView>("all");
   const [query, setQuery] = useState("");
   const [notes, setNotes] = useState<Note[]>([]);
   const [selectedNote, setSelectedNote] = useState<Note | null>(null);
@@ -47,11 +56,14 @@ export function MainInboxApp() {
   const [purgeBusy, setPurgeBusy] = useState(false);
   const [tags, setTags] = useState<TagWithCount[]>([]);
   const [topics, setTopics] = useState<TopicWithCount[]>([]);
+  const [selectedTagId, setSelectedTagId] = useState<string | null>(null);
+  const [tagQuery, setTagQuery] = useState("");
+  const [untaggedCount, setUntaggedCount] = useState(0);
   const { counts, refreshCounts } = useNoteCounts();
   const { toast, flashToast } = useToast();
   const preferredNoteId = useRef<string | null>(null);
 
-  const keepPreferredSelection = useCallback((nextNotes: Note[]) => {
+  const keepPreferredSelection = useCallback((nextNotes: Note[], options: RefreshListOptions = {}) => {
     setSelectedNote((current) => {
       const preferredId = preferredNoteId.current ?? current?.id ?? null;
       const selected = preferredId ? nextNotes.find((note) => note.id === preferredId) : undefined;
@@ -59,7 +71,7 @@ export function MainInboxApp() {
         preferredNoteId.current = null;
         return selected;
       }
-      if (preferredNoteId.current && current?.id === preferredNoteId.current) {
+      if (options.keepMissingPreferred !== false && preferredNoteId.current && current?.id === preferredNoteId.current) {
         return current;
       }
       preferredNoteId.current = null;
@@ -67,27 +79,38 @@ export function MainInboxApp() {
     });
   }, []);
 
-  const refreshList = useCallback(async () => {
+  const refreshList = useCallback(async (options: RefreshListOptions = {}) => {
     const cleanQuery = query.trim();
     if (cleanQuery) {
-      const results = await searchNotes({ query: cleanQuery, includeDeleted: filter === "trash", scope: filter });
+      const searchScope = activeView === "tags" ? "all" : filter;
+      const results = await searchNotes({ query: cleanQuery, includeDeleted: searchScope === "trash", scope: searchScope });
       const nextNotes = results.map((result) => result.note);
       setSearchResults(results);
       setNotes(nextNotes);
-      keepPreferredSelection(nextNotes);
-      return;
+      keepPreferredSelection(nextNotes, options);
+      return nextNotes;
+    }
+
+    if (activeView === "tags") {
+      const nextNotes = selectedTagId ? await listNotesByTag(selectedTagId) : await listUntaggedNotes();
+      setSearchResults(null);
+      setNotes(nextNotes);
+      keepPreferredSelection(nextNotes, options);
+      return nextNotes;
     }
 
     const nextNotes = await listNotes({ filter });
     setSearchResults(null);
     setNotes(nextNotes);
-    keepPreferredSelection(nextNotes);
-  }, [filter, keepPreferredSelection, query]);
+    keepPreferredSelection(nextNotes, options);
+    return nextNotes;
+  }, [activeView, filter, keepPreferredSelection, query, selectedTagId]);
 
   const refreshOrganization = useCallback(async () => {
-    const [nextTags, nextTopics] = await Promise.all([listTags(), listTopics()]);
+    const [nextTags, nextTopics, nextUntaggedCount] = await Promise.all([listTags(), listTopics(), countUntaggedNotes()]);
     setTags(nextTags);
     setTopics(nextTopics);
+    setUntaggedCount(nextUntaggedCount);
   }, []);
 
   useNotesChangedRefresh(async () => {
@@ -109,10 +132,22 @@ export function MainInboxApp() {
     void refreshOrganization();
   }, [refreshOrganization]);
 
-  const listTitle = query.trim() ? "搜索结果" : FILTER_TITLES[filter];
+  useEffect(() => {
+    if (activeView === "tags" && selectedTagId && !tags.some((tag) => tag.id === selectedTagId)) {
+      setSelectedTagId(null);
+    }
+  }, [activeView, selectedTagId, tags]);
+
+  const activeTag = selectedTagId ? tags.find((tag) => tag.id === selectedTagId) : null;
+  const activeTagName = selectedTagId ? activeTag?.name ?? "标签" : "未打标";
+  const activeTagCount = selectedTagId ? activeTag?.noteCount ?? notes.length : untaggedCount;
+  const searchScopeTitle = activeView === "tags" ? FILTER_TITLES.all : FILTER_TITLES[filter];
+  const listTitle = query.trim() ? "搜索结果" : activeView === "tags" ? activeTagName : FILTER_TITLES[filter];
   const listSubtitle = query.trim()
-    ? `猫猫为你找到了「${FILTER_TITLES[filter]}」中按原文命中、字符相似与时间排序的纸条`
-    : "按创建时间倒序排列";
+    ? `猫猫为你找到了「${searchScopeTitle}」中按原文命中、字符相似与时间排序的纸条`
+    : activeView === "tags"
+      ? `标签工作台 · ${activeTagCount} 张日常纸条`
+      : "按创建时间倒序排列";
 
   const searchOverlayResults = useMemo(() => searchResults ?? [], [searchResults]);
 
@@ -126,6 +161,7 @@ export function MainInboxApp() {
       const note = await createNote({ rawText, source: "quick_capture" });
       setCaptureOpen(false);
       setQuery("");
+      setActiveView("all");
       setFilter("all");
       setSelectedNote(note);
       flashToast("收到了");
@@ -193,6 +229,8 @@ export function MainInboxApp() {
     preferredNoteId.current = result.note.id;
     setSelectedNote(result.note);
     setSearchOpen(false);
+    setActiveView("all");
+    setFilter("all");
     setQuery(result.note.rawText.slice(0, 32));
   }, []);
 
@@ -223,8 +261,28 @@ export function MainInboxApp() {
 
   async function refreshAfterNoteMutation(noteId: string) {
     preferredNoteId.current = noteId;
-    const [updated] = await Promise.all([getNote(noteId), refreshList(), refreshOrganization()]);
-    setSelectedNote(updated);
+    const [updated, nextNotes] = await Promise.all([getNote(noteId), refreshList({ keepMissingPreferred: false }), refreshOrganization()]);
+    if (nextNotes.some((note) => note.id === noteId)) {
+      setSelectedNote(updated);
+    }
+  }
+
+  function handleFilterChange(nextFilter: NoteFilter) {
+    setActiveView(nextFilter);
+    setFilter(nextFilter);
+  }
+
+  function handleOpenTagWorkbench() {
+    setActiveView("tags");
+    setQuery("");
+  }
+
+  function handleQueryChange(nextQuery: string) {
+    if (nextQuery.trim() && activeView === "tags") {
+      setActiveView("all");
+      setFilter("all");
+    }
+    setQuery(nextQuery);
   }
 
   async function handleUpdateText(note: Note, rawText: string) {
@@ -277,6 +335,7 @@ export function MainInboxApp() {
   return (
     <main className="page-shell">
       <NotesLayout
+        activeView={activeView}
         filter={filter}
         query={query}
         notes={notes}
@@ -285,8 +344,17 @@ export function MainInboxApp() {
         counts={counts}
         listTitle={listTitle}
         listSubtitle={listSubtitle}
-        onFilterChange={setFilter}
-        onQueryChange={setQuery}
+        tagWorkbench={activeView === "tags" && !query.trim() ? {
+          query: tagQuery,
+          selectedTagId,
+          untaggedCount,
+          tags,
+          onQueryChange: setTagQuery,
+          onSelectTag: setSelectedTagId,
+        } : null}
+        onFilterChange={handleFilterChange}
+        onOpenTagWorkbench={handleOpenTagWorkbench}
+        onQueryChange={handleQueryChange}
         onOpenCapture={() => setCaptureOpen(true)}
         onOpenSearch={() => setSearchOpen(true)}
         onSelectNote={setSelectedNote}
@@ -312,7 +380,7 @@ export function MainInboxApp() {
         initialQuery={query}
         results={searchOverlayResults}
         onClose={() => setSearchOpen(false)}
-        onQueryChange={setQuery}
+        onQueryChange={handleQueryChange}
         onOpenResult={handleOpenResult}
       />
       <Toast message={toast} />

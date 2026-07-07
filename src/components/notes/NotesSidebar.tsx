@@ -1,10 +1,14 @@
 import type { NoteFilter } from "../../modules/notes/noteTypes";
 import { Icon } from "../ui/Icon";
 
+export type SidebarView = NoteFilter | "tags";
+
 type NotesSidebarProps = {
-  activeFilter: NoteFilter;
+  activeView: SidebarView;
   counts: Record<NoteFilter, number>;
-  onChange: (filter: NoteFilter) => void;
+  tagCount: number;
+  onFilterChange: (filter: NoteFilter) => void;
+  onOpenTagWorkbench: () => void;
 };
 
 const filters: Array<{ key: NoteFilter; label: string; icon: "box" | "clock" | "heart" | "trash" | "archive" }> = [
@@ -15,15 +19,15 @@ const filters: Array<{ key: NoteFilter; label: string; icon: "box" | "clock" | "
   { key: "trash", label: "回收站", icon: "trash" }
 ];
 
-const futureItems = ["待消化", "标签", "主题", "灵感回顾"];
+const futureItems = ["待消化", "主题", "灵感回顾"];
 
-export function NotesSidebar({ activeFilter, counts, onChange }: NotesSidebarProps) {
+export function NotesSidebar({ activeView, counts, tagCount, onFilterChange, onOpenTagWorkbench }: NotesSidebarProps) {
   return (
     <aside className="pane filter-pane">
       <div className="nav-section">
         <div className="nav-label">纸条箱</div>
         {filters.map((filter) => (
-          <button key={filter.key} className="filter-btn" data-active={activeFilter === filter.key} type="button" onClick={() => onChange(filter.key)}>
+          <button key={filter.key} className="filter-btn" data-active={activeView === filter.key} type="button" onClick={() => onFilterChange(filter.key)}>
             <span>
               <Icon name={filter.icon} />
               {filter.label}
@@ -34,7 +38,14 @@ export function NotesSidebar({ activeFilter, counts, onChange }: NotesSidebarPro
       </div>
 
       <div className="nav-section">
-        <div className="nav-label">以后可扩展</div>
+        <div className="nav-label">整理</div>
+        <button className="filter-btn" data-active={activeView === "tags"} type="button" onClick={onOpenTagWorkbench}>
+          <span>
+            <Icon name="tag" />
+            标签
+          </span>
+          <span className="count">{tagCount}</span>
+        </button>
         {futureItems.map((item) => (
           <button key={item} className="filter-btn future" type="button" disabled>
             <span>{item}</span>

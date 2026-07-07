@@ -1,7 +1,13 @@
+import type { ReactNode } from "react";
 import type { Note, NoteFilter } from "../../modules/notes/noteTypes";
 import type { MatchReason, SearchResult } from "../../modules/search/searchTypes";
 import { EmptyState } from "./EmptyState";
 import { NoteCard } from "./NoteCard";
+
+type EmptyCopy = {
+  title: string;
+  description: string;
+};
 
 type NotesListProps = {
   title: string;
@@ -10,10 +16,12 @@ type NotesListProps = {
   selectedId: string | null;
   searchResults: SearchResult[] | null;
   filter: NoteFilter;
+  headerAddon?: ReactNode;
+  emptyCopy?: EmptyCopy;
   onSelect: (note: Note) => void;
 };
 
-const EMPTY_COPY: Record<NoteFilter, { title: string; description: string }> = {
+const EMPTY_COPY: Record<NoteFilter, EmptyCopy> = {
   all: {
     title: "还没有纸条。",
     description: "先喂给猫猫一张新纸条吧。"
@@ -41,10 +49,10 @@ const SEARCH_EMPTY_COPY = {
   description: "换个说法试试，或者先喂给猫猫一张新纸条。"
 };
 
-export function NotesList({ title, subtitle, notes, selectedId, searchResults, filter, onSelect }: NotesListProps) {
+export function NotesList({ title, subtitle, notes, selectedId, searchResults, filter, headerAddon, emptyCopy: customEmptyCopy, onSelect }: NotesListProps) {
   const reasonById = new Map<string, MatchReason>();
   searchResults?.forEach((result) => reasonById.set(result.note.id, result.matchReason));
-  const emptyCopy = searchResults ? SEARCH_EMPTY_COPY : EMPTY_COPY[filter];
+  const emptyCopy = searchResults ? SEARCH_EMPTY_COPY : customEmptyCopy ?? EMPTY_COPY[filter];
 
   return (
     <section className="pane list-pane">
@@ -56,6 +64,7 @@ export function NotesList({ title, subtitle, notes, selectedId, searchResults, f
           </div>
           <span className="sort-copy">最近优先</span>
         </div>
+        {headerAddon}
       </div>
       <div className="notes-list">
         {notes.length ? (
