@@ -5,7 +5,35 @@ const tauriInvoke = vi.hoisted(() => vi.fn());
 vi.mock("@tauri-apps/api/core", () => ({ invoke: tauriInvoke }));
 
 import { exitApp, hidePetAction, markPetActionReady, showMainWindow, showPetAction } from "../app/windowApi";
-import { createNote, deleteNote, listNotes, purgeTrash, restoreNote, toggleFavorite } from "../notes/noteApi";
+import {
+  createNote,
+  deleteNote,
+  listNotes,
+  purgeTrash,
+  restoreNote,
+  toggleFavorite,
+  updateNoteText,
+} from "../notes/noteApi";
+import {
+  addTagToNote,
+  clearNoteTopic,
+  countUnclassifiedNotes,
+  countUntaggedNotes,
+  createTag,
+  createTopic,
+  deleteTags,
+  deleteTopics,
+  listNotesByTag,
+  listNotesByTopic,
+  listTags,
+  listTopics,
+  listUnclassifiedNotes,
+  listUntaggedNotes,
+  removeTagFromNote,
+  renameTag,
+  renameTopic,
+  setNoteTopic,
+} from "../organization/organizationApi";
 import { searchNotes } from "../search/searchApi";
 
 describe("Tauri API contracts", () => {
@@ -18,6 +46,7 @@ describe("Tauri API contracts", () => {
     const createInput = { rawText: "新灵感", source: "quick_capture" as const };
     await createNote(createInput);
     await listNotes({ filter: "favorite", limit: 20, offset: 5 });
+    await updateNoteText({ id: "note-1", rawText: "更新后的纸条" });
     await toggleFavorite("note-1");
     await deleteNote("note-1");
     await restoreNote("note-1");
@@ -27,10 +56,69 @@ describe("Tauri API contracts", () => {
     expect(tauriInvoke).toHaveBeenNthCalledWith(2, "list_notes", {
       input: { filter: "favorite", limit: 20, offset: 5 },
     });
-    expect(tauriInvoke).toHaveBeenNthCalledWith(3, "toggle_favorite", { input: { id: "note-1" } });
-    expect(tauriInvoke).toHaveBeenNthCalledWith(4, "delete_note", { input: { id: "note-1" } });
-    expect(tauriInvoke).toHaveBeenNthCalledWith(5, "restore_note", { input: { id: "note-1" } });
-    expect(tauriInvoke).toHaveBeenNthCalledWith(6, "purge_trash", undefined);
+    expect(tauriInvoke).toHaveBeenNthCalledWith(3, "update_note_text", {
+      input: { id: "note-1", rawText: "更新后的纸条" },
+    });
+    expect(tauriInvoke).toHaveBeenNthCalledWith(4, "toggle_favorite", { input: { id: "note-1" } });
+    expect(tauriInvoke).toHaveBeenNthCalledWith(5, "delete_note", { input: { id: "note-1" } });
+    expect(tauriInvoke).toHaveBeenNthCalledWith(6, "restore_note", { input: { id: "note-1" } });
+    expect(tauriInvoke).toHaveBeenNthCalledWith(7, "purge_trash", undefined);
+  });
+
+  it("forwards organization commands with stable envelopes", async () => {
+    await listTags();
+    await createTag("视频");
+    await renameTag("tag-1", "剪辑");
+    await deleteTags(["tag-1"]);
+    await addTagToNote("note-1", "tag-2");
+    await removeTagFromNote("note-1", "tag-2");
+    await listNotesByTag("tag-2");
+    await listUntaggedNotes();
+    await countUntaggedNotes();
+    await listTopics();
+    await createTopic("项目");
+    await renameTopic("topic-1", "产品");
+    await deleteTopics(["topic-1"]);
+    await setNoteTopic("note-1", "topic-2");
+    await setNoteTopic("note-1", null);
+    await clearNoteTopic("note-1");
+    await listNotesByTopic("topic-2");
+    await listUnclassifiedNotes();
+    await countUnclassifiedNotes();
+
+    expect(tauriInvoke).toHaveBeenNthCalledWith(1, "list_tags", undefined);
+    expect(tauriInvoke).toHaveBeenNthCalledWith(2, "create_tag", { input: { name: "视频" } });
+    expect(tauriInvoke).toHaveBeenNthCalledWith(3, "rename_tag", {
+      input: { id: "tag-1", name: "剪辑" },
+    });
+    expect(tauriInvoke).toHaveBeenNthCalledWith(4, "delete_tags", { input: { ids: ["tag-1"] } });
+    expect(tauriInvoke).toHaveBeenNthCalledWith(5, "add_tag_to_note", {
+      input: { noteId: "note-1", tagId: "tag-2" },
+    });
+    expect(tauriInvoke).toHaveBeenNthCalledWith(6, "remove_tag_from_note", {
+      input: { noteId: "note-1", tagId: "tag-2" },
+    });
+    expect(tauriInvoke).toHaveBeenNthCalledWith(7, "list_notes_by_tag", { input: { id: "tag-2" } });
+    expect(tauriInvoke).toHaveBeenNthCalledWith(8, "list_untagged_notes", undefined);
+    expect(tauriInvoke).toHaveBeenNthCalledWith(9, "count_untagged_notes", undefined);
+    expect(tauriInvoke).toHaveBeenNthCalledWith(10, "list_topics", undefined);
+    expect(tauriInvoke).toHaveBeenNthCalledWith(11, "create_topic", { input: { name: "项目" } });
+    expect(tauriInvoke).toHaveBeenNthCalledWith(12, "rename_topic", {
+      input: { id: "topic-1", name: "产品" },
+    });
+    expect(tauriInvoke).toHaveBeenNthCalledWith(13, "delete_topics", { input: { ids: ["topic-1"] } });
+    expect(tauriInvoke).toHaveBeenNthCalledWith(14, "set_note_topic", {
+      input: { noteId: "note-1", topicId: "topic-2" },
+    });
+    expect(tauriInvoke).toHaveBeenNthCalledWith(15, "set_note_topic", {
+      input: { noteId: "note-1", topicId: null },
+    });
+    expect(tauriInvoke).toHaveBeenNthCalledWith(16, "clear_note_topic", { input: { id: "note-1" } });
+    expect(tauriInvoke).toHaveBeenNthCalledWith(17, "list_notes_by_topic", {
+      input: { id: "topic-2" },
+    });
+    expect(tauriInvoke).toHaveBeenNthCalledWith(18, "list_unclassified_notes", undefined);
+    expect(tauriInvoke).toHaveBeenNthCalledWith(19, "count_unclassified_notes", undefined);
   });
 
   it("forwards search and window commands", async () => {

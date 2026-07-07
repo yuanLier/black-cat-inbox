@@ -1,4 +1,4 @@
-import type { CreateNoteInput, ListNotesInput, Note } from "./noteTypes";
+import type { CreateNoteInput, ListNotesInput, Note, UpdateNoteTextInput } from "./noteTypes";
 import { invoke } from "../shared/invoke";
 
 export function createNote(input: CreateNoteInput): Promise<Note> {
@@ -11,6 +11,10 @@ export function listNotes(input: ListNotesInput): Promise<Note[]> {
 
 export function getNote(id: string): Promise<Note> {
   return invoke<Note>("get_note", { input: { id } });
+}
+
+export function updateNoteText(input: UpdateNoteTextInput): Promise<Note> {
+  return invoke<Note>("update_note_text", { input });
 }
 
 export function toggleFavorite(id: string): Promise<Note> {
