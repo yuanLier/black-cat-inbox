@@ -119,7 +119,11 @@ fn scope_clause(scope: NoteFilter, cutoff_param_index: Option<usize>) -> (String
     }
 }
 
-fn seed_notes(conn: &Connection, query: &str, scope: NoteFilter) -> Result<HashMap<String, ScoredNote>, String> {
+fn seed_notes(
+    conn: &Connection,
+    query: &str,
+    scope: NoteFilter,
+) -> Result<HashMap<String, ScoredNote>, String> {
     let (scope_sql, cutoff) = scope_clause(scope, Some(1));
     let mut stmt = conn
         .prepare(&format!(
@@ -166,7 +170,12 @@ fn seed_notes(conn: &Connection, query: &str, scope: NoteFilter) -> Result<HashM
     Ok(map)
 }
 
-fn add_fts_scores(conn: &Connection, query: &str, scope: NoteFilter, scored: &mut HashMap<String, ScoredNote>) -> Result<(), String> {
+fn add_fts_scores(
+    conn: &Connection,
+    query: &str,
+    scope: NoteFilter,
+    scored: &mut HashMap<String, ScoredNote>,
+) -> Result<(), String> {
     let escaped = format!("\"{}\"", query.replace('"', "\"\""));
     let (scope_sql, cutoff) = scope_clause(scope, Some(2));
     let sql = format!(
@@ -226,7 +235,11 @@ fn add_fts_scores(conn: &Connection, query: &str, scope: NoteFilter, scored: &mu
     Ok(())
 }
 
-fn recent_notes(conn: &Connection, limit: usize, scope: NoteFilter) -> Result<Vec<SearchResult>, String> {
+fn recent_notes(
+    conn: &Connection,
+    limit: usize,
+    scope: NoteFilter,
+) -> Result<Vec<SearchResult>, String> {
     let (sql, cutoff) = match scope {
         NoteFilter::All => (
             "SELECT * FROM notes WHERE is_deleted = 0 ORDER BY created_at DESC LIMIT ?1".to_string(),

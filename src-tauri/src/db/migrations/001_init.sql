@@ -8,6 +8,9 @@ CREATE TABLE IF NOT EXISTS notes (
   is_deleted INTEGER NOT NULL DEFAULT 0,
   digest_status TEXT NOT NULL DEFAULT 'undigested',
   summary TEXT,
+  -- V0 reserved these columns before manual organization existed.
+  -- V1A uses tags/note_tags and topics/notes.topic_id as the only organization
+  -- source of truth; keep these legacy columns until a future schema cleanup.
   tags TEXT,
   category TEXT
 );
