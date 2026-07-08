@@ -64,6 +64,7 @@ describe("OrganizationPage", () => {
     expect(screen.getByRole("heading", { name: "视频 · 6 张纸条" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "整理这张纸条" })).toBeInTheDocument();
     expect(screen.getAllByText("小视频创作").length).toBeGreaterThan(0);
+    expect(screen.getByText("小视频创作 · 视频 | VB小玩意")).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "纸条详情" })).not.toBeInTheDocument();
     expect(screen.queryByText("创建时间")).not.toBeInTheDocument();
     expect(screen.queryByText("编辑原文")).not.toBeInTheDocument();
@@ -164,6 +165,7 @@ describe("OrganizationPage", () => {
     const dock = within(screen.getByLabelText("猫猫整理 Dock"));
     expect(screen.getByRole("heading", { name: "托尔斯泰 · 1 张纸条" })).toBeInTheDocument();
     expect(screen.getAllByText("托尔斯泰").length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByText("未归类 · 托尔斯泰")).toBeInTheDocument();
     expect(dock.queryByText("未打标")).not.toBeInTheDocument();
   });
 
@@ -183,7 +185,39 @@ describe("OrganizationPage", () => {
     const dock = within(screen.getByLabelText("猫猫整理 Dock"));
     expect(screen.getByRole("heading", { name: "Test · 3 张纸条" })).toBeInTheDocument();
     expect(screen.getAllByText("Test").length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByText("Test · 未打标")).toBeInTheDocument();
     expect(dock.queryByText("未归类")).not.toBeInTheDocument();
+  });
+
+  it("truncates long related note organization summaries and keeps the full value on hover", () => {
+    const longNote: Note = {
+      ...note,
+      topic: { id: "topic-long", name: "一个非常非常非常长的主题名称用于验证右下角摘要截断" },
+      tags: [
+        { id: "tag-1", name: "第一枚很长的标签" },
+        { id: "tag-2", name: "第二枚很长的标签" },
+        { id: "tag-3", name: "第三枚很长的标签" },
+        { id: "tag-4", name: "第四枚很长的标签" },
+        { id: "tag-5", name: "第五枚很长的标签" },
+        { id: "tag-6", name: "第六枚很长的标签" },
+      ],
+    };
+    const fullSummary = "一个非常非常非常长的主题名称用于验证右下角摘要截断 · 第一枚很长的标签 | 第二枚很长的标签 | 第三枚很长的标签 | 第四枚很长的标签 | 第五枚很长的标签 | 第六枚很长的标签";
+
+    renderPage({
+      selectedId: "tag-1",
+      items: [{ id: "tag-1", name: "第一枚很长的标签", createdAt: "2026-07-08T00:00:00Z", updatedAt: "2026-07-08T00:00:00Z", noteCount: 1 }],
+      notes: [longNote],
+      selectedNote: longNote,
+      tags: [
+        { id: "tag-1", name: "第一枚很长的标签", createdAt: "2026-07-08T00:00:00Z", updatedAt: "2026-07-08T00:00:00Z", noteCount: 1 },
+        { id: "tag-2", name: "第二枚很长的标签", createdAt: "2026-07-08T00:00:00Z", updatedAt: "2026-07-08T00:00:00Z", noteCount: 1 },
+      ],
+    });
+
+    const summary = screen.getByTitle(fullSummary);
+    expect(summary.textContent).toMatch(/\.\.\.$/);
+    expect(Array.from(summary.textContent ?? "").length).toBeLessThanOrEqual(80);
   });
 
   it("replaces the add tag affordance with the six tag limit chip", () => {

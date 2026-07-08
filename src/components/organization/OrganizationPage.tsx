@@ -9,6 +9,8 @@ import { formatDateTime } from "../notes/noteFormat";
 
 export type OrganizationKind = "tags" | "topics";
 
+const RELATED_NOTE_ORGANIZATION_SUMMARY_LIMIT = 80;
+
 export type OrganizationPageProps = {
   kind: OrganizationKind;
   query: string;
@@ -96,7 +98,6 @@ export function OrganizationPage(props: OrganizationPageProps) {
         kind={props.kind}
         title={`${selectedName} · ${selectedCount} 张纸条`}
         notes={contextualNotes}
-        contextName={selectedName}
         selectedId={contextualSelectedNote?.id ?? null}
         emptyTitle={copy.emptyNotesTitle}
         emptyDescription={copy.emptyNotesDescription}
@@ -252,14 +253,13 @@ type OrganizationRelatedNotesPaneProps = {
   kind: OrganizationKind;
   title: string;
   notes: Array<{ displayNote: Note; sourceNote: Note }>;
-  contextName: string;
   selectedId: string | null;
   emptyTitle: string;
   emptyDescription: string;
   onSelectNote: (note: Note) => void;
 };
 
-export function OrganizationRelatedNotesPane({ kind, title, notes, contextName, selectedId, emptyTitle, emptyDescription, onSelectNote }: OrganizationRelatedNotesPaneProps) {
+export function OrganizationRelatedNotesPane({ kind, title, notes, selectedId, emptyTitle, emptyDescription, onSelectNote }: OrganizationRelatedNotesPaneProps) {
   return (
     <section className="pane organization-related-pane" aria-label={kind === "tags" ? "当前标签下的纸条" : "当前主题下的纸条"}>
       <div className="organization-related-head">
@@ -271,7 +271,7 @@ export function OrganizationRelatedNotesPane({ kind, title, notes, contextName, 
       <div className="related-note-list">
         {notes.length ? (
           notes.map(({ displayNote, sourceNote }) => (
-            <RelatedNoteCard key={sourceNote.id} note={displayNote} sourceNote={sourceNote} contextName={contextName} selected={selectedId === sourceNote.id} onSelect={onSelectNote} />
+            <RelatedNoteCard key={sourceNote.id} note={displayNote} sourceNote={sourceNote} selected={selectedId === sourceNote.id} onSelect={onSelectNote} />
           ))
         ) : (
           <EmptyState title={emptyTitle} description={emptyDescription} />
@@ -284,18 +284,19 @@ export function OrganizationRelatedNotesPane({ kind, title, notes, contextName, 
 type RelatedNoteCardProps = {
   note: Note;
   sourceNote: Note;
-  contextName: string;
   selected: boolean;
   onSelect: (note: Note) => void;
 };
 
-export function RelatedNoteCard({ note, sourceNote, contextName, selected, onSelect }: RelatedNoteCardProps) {
+export function RelatedNoteCard({ note, sourceNote, selected, onSelect }: RelatedNoteCardProps) {
+  const organizationSummary = formatRelatedNoteOrganizationSummary(note);
+
   return (
     <button className="related-note-card" type="button" data-selected={selected} onClick={() => onSelect(sourceNote)}>
       <p>{note.rawText}</p>
       <span className="related-note-meta">
         <span>{formatDateTime(note.createdAt)}</span>
-        <span>{contextName}</span>
+        <span title={organizationSummary.full}>{organizationSummary.display}</span>
       </span>
     </button>
   );
@@ -604,6 +605,23 @@ function withOrganizationContext(note: Note, context: OrganizationContext): Note
   if (!context.id) return { ...note, topic: null };
   if (note.topic?.id === context.id && note.topic.name === context.name) return note;
   return { ...note, topic: { id: context.id, name: context.name } };
+}
+
+function formatRelatedNoteOrganizationSummary(note: Note) {
+  const topicName = note.topic?.name ?? "未归类";
+  const tagNames = note.tags?.length ? note.tags.map((tag) => tag.name).join(" | ") : "未打标";
+  const full = `${topicName} · ${tagNames}`;
+
+  return {
+    full,
+    display: truncateOrganizationSummary(full),
+  };
+}
+
+function truncateOrganizationSummary(value: string) {
+  const characters = Array.from(value);
+  if (characters.length <= RELATED_NOTE_ORGANIZATION_SUMMARY_LIMIT) return value;
+  return `${characters.slice(0, RELATED_NOTE_ORGANIZATION_SUMMARY_LIMIT - 3).join("").trimEnd()}...`;
 }
 
 function clamp(value: number, min: number, max: number) {
