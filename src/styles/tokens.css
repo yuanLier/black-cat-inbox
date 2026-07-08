@@ -3,6 +3,7 @@
   --surface: #ffffff;
   --surface-warm: #f8f3e8;
   --surface-soft: #f3eadb;
+  --note-overview-surface: linear-gradient(180deg, #fffefb, #ffffff);
   --fg: #15120f;
   --fg-2: #2a241d;
   --muted: #776f63;
