@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CaptureOverlay } from "../components/capture/CaptureOverlay";
+import { OrganizationManagementDialog } from "../components/notes/OrganizationManagementDialog";
 import { NotesLayout } from "../components/notes/NotesLayout";
 import { SearchOverlay } from "../components/search/SearchOverlay";
 import { Toast } from "../components/ui/Toast";
@@ -12,6 +13,8 @@ import {
   countUntaggedNotes,
   createTag,
   createTopic,
+  deleteTags,
+  deleteTopics,
   listNotesByTag,
   listNotesByTopic,
   listTags,
@@ -19,6 +22,8 @@ import {
   listUnclassifiedNotes,
   listUntaggedNotes,
   removeTagFromNote,
+  renameTag,
+  renameTopic,
   setNoteTopic,
 } from "../modules/organization/organizationApi";
 import type { TagWithCount, TopicWithCount } from "../modules/organization/organizationApi";
@@ -65,6 +70,8 @@ export function MainInboxApp() {
   const [selectedTopicId, setSelectedTopicId] = useState<string | null>(null);
   const [topicQuery, setTopicQuery] = useState("");
   const [unclassifiedCount, setUnclassifiedCount] = useState(0);
+  const [managementKind, setManagementKind] = useState<"tags" | "topics" | null>(null);
+  const [managementBusy, setManagementBusy] = useState(false);
   const { counts, refreshCounts } = useNoteCounts();
   const { toast, flashToast } = useToast();
   const preferredNoteId = useRef<string | null>(null);
@@ -319,6 +326,11 @@ export function MainInboxApp() {
     setQuery("");
   }
 
+  function closeManagement() {
+    if (managementBusy) return;
+    setManagementKind(null);
+  }
+
   function handleQueryChange(nextQuery: string) {
     if (nextQuery.trim() && (activeView === "tags" || activeView === "topics")) {
       setActiveView("all");
@@ -374,6 +386,64 @@ export function MainInboxApp() {
     await refreshAfterNoteMutation(note.id);
   }
 
+  async function handleRenameOrganization(kind: "tags" | "topics", id: string, name: string) {
+    setManagementBusy(true);
+    try {
+      if (kind === "tags") {
+        await renameTag(id, name);
+        flashToast("标签已重命名");
+      } else {
+        await renameTopic(id, name);
+        flashToast("主题已重命名");
+      }
+      await Promise.all([refreshOrganization(), refreshList({ keepMissingPreferred: false })]);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      flashToast(message || "重命名失败了，再试一次吧。");
+    } finally {
+      setManagementBusy(false);
+    }
+  }
+
+  async function handleDeleteOrganizations(kind: "tags" | "topics", ids: string[]) {
+    if (!ids.length) return;
+
+    setManagementBusy(true);
+    try {
+      if (kind === "tags") {
+        const deleted = await deleteTags(ids);
+        flashToast(deleted > 0 ? `已删除${deleted}个标签` : "没有可删除的标签");
+        if (selectedTagId && ids.includes(selectedTagId)) {
+          setSelectedTagId(null);
+          const nextNotes = await listUntaggedNotes();
+          setSearchResults(null);
+          setNotes(nextNotes);
+          keepPreferredSelection(nextNotes, { keepMissingPreferred: false });
+        } else {
+          await refreshList({ keepMissingPreferred: false });
+        }
+      } else {
+        const deleted = await deleteTopics(ids);
+        flashToast(deleted > 0 ? `已删除${deleted}个主题` : "没有可删除的主题");
+        if (selectedTopicId && ids.includes(selectedTopicId)) {
+          setSelectedTopicId(null);
+          const nextNotes = await listUnclassifiedNotes();
+          setSearchResults(null);
+          setNotes(nextNotes);
+          keepPreferredSelection(nextNotes, { keepMissingPreferred: false });
+        } else {
+          await refreshList({ keepMissingPreferred: false });
+        }
+      }
+      await refreshOrganization();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      flashToast(message || "删除失败了，再试一次吧。");
+    } finally {
+      setManagementBusy(false);
+    }
+  }
+
   return (
     <main className="page-shell">
       <NotesLayout
@@ -396,6 +466,7 @@ export function MainInboxApp() {
           items: tags,
           onQueryChange: setTagQuery,
           onSelectItem: setSelectedTagId,
+          onManage: () => setManagementKind("tags"),
         } : activeView === "topics" && !query.trim() ? {
           kind: "topics",
           query: topicQuery,
@@ -406,6 +477,7 @@ export function MainInboxApp() {
           items: topics,
           onQueryChange: setTopicQuery,
           onSelectItem: setSelectedTopicId,
+          onManage: () => setManagementKind("topics"),
         } : null}
         onFilterChange={handleFilterChange}
         onOpenTagWorkbench={handleOpenTagWorkbench}
@@ -431,6 +503,15 @@ export function MainInboxApp() {
 
       <CaptureOverlay open={captureOpen} onClose={() => setCaptureOpen(false)} onSubmit={handleCreate} />
       <PurgeConfirmDialog open={purgeConfirmOpen} trashCount={counts.trash} busy={purgeBusy} onCancel={cancelPurge} onConfirm={confirmPurge} />
+      <OrganizationManagementDialog
+        open={managementKind !== null}
+        kind={managementKind ?? "tags"}
+        items={managementKind === "topics" ? topics : tags}
+        busy={managementBusy}
+        onClose={closeManagement}
+        onRename={(id, name) => managementKind && void handleRenameOrganization(managementKind, id, name)}
+        onDelete={(ids) => managementKind && void handleDeleteOrganizations(managementKind, ids)}
+      />
       <SearchOverlay
         open={searchOpen}
         initialQuery={query}

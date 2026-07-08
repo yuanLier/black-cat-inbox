@@ -19,6 +19,7 @@ type OrganizationWorkbenchState = {
   items: Array<{ id: string; name: string; noteCount: number; createdAt?: string; updatedAt?: string }>;
   onQueryChange: (query: string) => void;
   onSelectItem: (id: string | null) => void;
+  onManage: () => void;
 };
 
 type NotesLayoutProps = {
@@ -181,6 +182,7 @@ function OrganizationWorkbenchPanel({
   items,
   onQueryChange,
   onSelectItem,
+  onManage,
 }: OrganizationWorkbenchState) {
   const cleanQuery = query.trim().toLowerCase();
   const showVirtualItem = !cleanQuery || virtualLabel.includes(cleanQuery);
@@ -188,17 +190,20 @@ function OrganizationWorkbenchPanel({
 
   return (
     <div className="tag-workbench" aria-label={kind === "tags" ? "标签工作台" : "主题工作台"}>
-      <label className="workbench-search" htmlFor={`${kind}WorkbenchSearch`}>
-        <Icon name="search" />
-        <input
-          id={`${kind}WorkbenchSearch`}
-          type="text"
-          placeholder={searchPlaceholder}
-          autoComplete="off"
-          value={query}
-          onChange={(event) => onQueryChange(event.target.value)}
-        />
-      </label>
+      <div className="workbench-head">
+        <label className="workbench-search" htmlFor={`${kind}WorkbenchSearch`}>
+          <Icon name="search" />
+          <input
+            id={`${kind}WorkbenchSearch`}
+            type="text"
+            placeholder={searchPlaceholder}
+            autoComplete="off"
+            value={query}
+            onChange={(event) => onQueryChange(event.target.value)}
+          />
+        </label>
+        <Button aria-label={kind === "tags" ? "管理标签" : "管理主题"} onClick={onManage}>管理</Button>
+      </div>
 
       <div className="workbench-items">
         {showVirtualItem ? (

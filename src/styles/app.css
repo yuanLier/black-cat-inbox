@@ -423,6 +423,13 @@ h1, h2, h3, h4, p {
   gap: var(--space-3);
 }
 
+.workbench-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-2);
+  align-items: center;
+}
+
 .workbench-search {
   min-height: 38px;
   border: 1px solid var(--border-soft);
@@ -838,6 +845,101 @@ h1, h2, h3, h4, p {
   display: flex;
   justify-content: flex-end;
   gap: var(--space-3);
+}
+
+.management-dialog {
+  width: min(720px, calc(100vw - 48px));
+  max-height: min(680px, calc(100vh - 48px));
+  border: 1px solid #e0ccb0;
+  border-radius: 20px;
+  background: #fff8ea;
+  padding: var(--space-5);
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr);
+  gap: var(--space-4);
+}
+
+.management-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.management-head h2 {
+  font-size: var(--text-xl);
+}
+
+.management-head p {
+  margin-top: var(--space-1);
+  color: var(--meta);
+  font-size: var(--text-sm);
+}
+
+.dialog-close {
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: var(--text-lg);
+  line-height: 1;
+}
+
+.management-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.management-list {
+  min-height: 0;
+  overflow: auto;
+  display: grid;
+  gap: var(--space-2);
+}
+
+.management-row {
+  display: grid;
+  grid-template-columns: auto minmax(160px, 1fr) auto auto;
+  gap: var(--space-2);
+  align-items: center;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  padding: var(--space-2);
+}
+
+.management-check {
+  display: grid;
+  place-items: center;
+}
+
+.management-row input[type="text"],
+.management-row input:not([type]) {
+  width: 100%;
+  min-height: 36px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: #fffdf8;
+  color: var(--fg);
+  padding: 0 var(--space-3);
+}
+
+.management-count {
+  color: var(--meta);
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+
+.management-empty {
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--meta);
+  padding: var(--space-6);
+  text-align: center;
 }
 
 .new-note textarea {

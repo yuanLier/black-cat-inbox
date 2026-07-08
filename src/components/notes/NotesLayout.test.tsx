@@ -69,6 +69,7 @@ describe("NotesLayout", () => {
   it("renders and filters the tag workbench panel", async () => {
     const onTagQueryChange = vi.fn();
     const onSelectTag = vi.fn();
+    const onManage = vi.fn();
     renderLayout({
       activeView: "tags",
       listTitle: "未打标",
@@ -90,6 +91,7 @@ describe("NotesLayout", () => {
         ],
         onQueryChange: onTagQueryChange,
         onSelectItem: onSelectTag,
+        onManage,
       },
     });
 
@@ -101,11 +103,15 @@ describe("NotesLayout", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "视频 3" }));
     expect(onSelectTag).toHaveBeenCalledWith("tag-video");
+
+    await userEvent.click(screen.getByRole("button", { name: "管理标签" }));
+    expect(onManage).toHaveBeenCalledOnce();
   });
 
   it("renders and filters the topic workbench panel", async () => {
     const onTopicQueryChange = vi.fn();
     const onSelectTopic = vi.fn();
+    const onManage = vi.fn();
     renderLayout({
       activeView: "topics",
       listTitle: "未归类",
@@ -125,6 +131,7 @@ describe("NotesLayout", () => {
         ],
         onQueryChange: onTopicQueryChange,
         onSelectItem: onSelectTopic,
+        onManage,
       },
     });
 
@@ -136,5 +143,8 @@ describe("NotesLayout", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "产品 5" }));
     expect(onSelectTopic).toHaveBeenCalledWith("topic-product");
+
+    await userEvent.click(screen.getByRole("button", { name: "管理主题" }));
+    expect(onManage).toHaveBeenCalledOnce();
   });
 });

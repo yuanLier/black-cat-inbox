@@ -11,6 +11,8 @@ const api = vi.hoisted(() => ({
   createTopic: vi.fn(),
   createNote: vi.fn(),
   deleteNote: vi.fn(),
+  deleteTags: vi.fn(),
+  deleteTopics: vi.fn(),
   getNote: vi.fn(),
   listNotesByTag: vi.fn(),
   listNotesByTopic: vi.fn(),
@@ -35,6 +37,8 @@ const api = vi.hoisted(() => ({
   markPetActionReady: vi.fn(),
   purgeTrash: vi.fn(),
   removeTagFromNote: vi.fn(),
+  renameTag: vi.fn(),
+  renameTopic: vi.fn(),
   restoreNote: vi.fn(),
   searchNotes: vi.fn(),
   emitSearchResultOpen: vi.fn(),
@@ -74,6 +78,8 @@ vi.mock("../modules/organization/organizationApi", () => ({
   countUntaggedNotes: api.countUntaggedNotes,
   createTag: api.createTag,
   createTopic: api.createTopic,
+  deleteTags: api.deleteTags,
+  deleteTopics: api.deleteTopics,
   listNotesByTag: api.listNotesByTag,
   listNotesByTopic: api.listNotesByTopic,
   listTags: api.listTags,
@@ -81,6 +87,8 @@ vi.mock("../modules/organization/organizationApi", () => ({
   listUnclassifiedNotes: api.listUnclassifiedNotes,
   listUntaggedNotes: api.listUntaggedNotes,
   removeTagFromNote: api.removeTagFromNote,
+  renameTag: api.renameTag,
+  renameTopic: api.renameTopic,
   setNoteTopic: api.setNoteTopic,
 }));
 vi.mock("../modules/search/searchApi", () => ({ searchNotes: api.searchNotes }));
@@ -117,6 +125,7 @@ vi.mock("../components/notes/NotesLayout", () => ({
       selectedId: string | null;
       onQueryChange: (query: string) => void;
       onSelectItem: (id: string | null) => void;
+      onManage: () => void;
     } | null;
     onFilterChange: (filter: "all" | "today" | "week" | "favorite" | "trash") => void;
     onOpenTagWorkbench: () => void;
@@ -141,9 +150,11 @@ vi.mock("../components/notes/NotesLayout", () => ({
       <button onClick={() => props.organizationWorkbench?.onSelectItem(null)}>选择未打标</button>
       <button onClick={() => props.organizationWorkbench?.onSelectItem("tag-video")}>选择视频标签</button>
       <button onClick={() => props.organizationWorkbench?.onQueryChange("视")}>输入标签搜索词</button>
+      <button onClick={() => props.organizationWorkbench?.kind === "tags" && props.organizationWorkbench.onManage()}>管理标签</button>
       <button onClick={() => props.organizationWorkbench?.onSelectItem(null)}>选择未归类</button>
       <button onClick={() => props.organizationWorkbench?.onSelectItem("topic-product")}>选择产品主题</button>
       <button onClick={() => props.organizationWorkbench?.onQueryChange("产")}>输入主题搜索词</button>
+      <button onClick={() => props.organizationWorkbench?.kind === "topics" && props.organizationWorkbench.onManage()}>管理主题</button>
       <button onClick={() => props.selectedNote && props.onRemoveTag(props.selectedNote, "tag-video")}>移除当前标签</button>
       <button onClick={() => props.selectedNote && props.onSetTopic(props.selectedNote, null)}>清空当前主题</button>
       <button onClick={() => props.onToggleFavorite(newNote)}>收藏纸条</button>
@@ -206,6 +217,8 @@ describe("MainInboxApp", () => {
     api.createTopic.mockReset();
     api.createNote.mockReset();
     api.deleteNote.mockReset();
+    api.deleteTags.mockReset();
+    api.deleteTopics.mockReset();
     api.getNote.mockReset();
     api.listNotesByTag.mockReset();
     api.listNotesByTopic.mockReset();
@@ -229,6 +242,8 @@ describe("MainInboxApp", () => {
     api.restoreNote.mockReset();
     api.purgeTrash.mockReset();
     api.removeTagFromNote.mockReset();
+    api.renameTag.mockReset();
+    api.renameTopic.mockReset();
     api.searchNotes.mockReset();
     api.setNoteTopic.mockReset();
     api.toggleFavorite.mockReset();
@@ -239,12 +254,16 @@ describe("MainInboxApp", () => {
     api.getNote.mockResolvedValue(newNote);
     api.countUnclassifiedNotes.mockResolvedValue(0);
     api.countUntaggedNotes.mockResolvedValue(0);
+    api.deleteTags.mockResolvedValue(0);
+    api.deleteTopics.mockResolvedValue(0);
     api.listNotesByTag.mockResolvedValue([]);
     api.listNotesByTopic.mockResolvedValue([]);
     api.listTags.mockResolvedValue([]);
     api.listTopics.mockResolvedValue([]);
     api.listUnclassifiedNotes.mockResolvedValue([]);
     api.listUntaggedNotes.mockResolvedValue([]);
+    api.renameTag.mockResolvedValue(undefined);
+    api.renameTopic.mockResolvedValue(undefined);
     api.listNotes.mockImplementation(async () => api.created ? [newNote] : []);
     api.searchNotes.mockResolvedValue([]);
   });
@@ -568,6 +587,102 @@ describe("MainInboxApp", () => {
     await waitFor(() => expect(api.setNoteTopic).toHaveBeenCalledWith("topic-note", null));
     await waitFor(() => expect(screen.getByText("selected:下一张产品纸条")).toBeInTheDocument());
     expect(screen.queryByText("产品主题纸条,下一张产品纸条")).not.toBeInTheDocument();
+  });
+
+  it("在标签管理弹窗中重命名标签", async () => {
+    api.listTags.mockResolvedValue([
+      { id: "tag-video", name: "视频", createdAt: "2026-07-08T00:00:00Z", updatedAt: "2026-07-08T00:00:00Z", noteCount: 1 },
+    ]);
+    api.renameTag.mockResolvedValue({ id: "tag-video", name: "剪辑", createdAt: "2026-07-08T00:00:00Z", updatedAt: "2026-07-08T00:00:00Z" });
+    render(<App />);
+
+    await userEvent.click(screen.getByRole("button", { name: "打开标签工作台" }));
+    await userEvent.click(screen.getByRole("button", { name: "管理标签" }));
+    expect(await screen.findByRole("dialog", { name: "标签管理弹窗" })).toBeInTheDocument();
+
+    await userEvent.clear(screen.getByLabelText("标签名称 视频"));
+    await userEvent.type(screen.getByLabelText("标签名称 视频"), "剪辑");
+    await userEvent.click(screen.getByRole("button", { name: "重命名标签 视频" }));
+
+    await waitFor(() => expect(api.renameTag).toHaveBeenCalledWith("tag-video", "剪辑"));
+    expect(screen.getByText("标签已重命名")).toBeInTheDocument();
+  });
+
+  it("删除当前标签后回到未打标列表", async () => {
+    const taggedNote = {
+      ...newNote,
+      id: "tagged-note",
+      rawText: "会被移出视频标签的纸条",
+      tags: [{ id: "tag-video", name: "视频" }],
+    };
+    const untaggedNote = { ...newNote, id: "untagged-after-delete", rawText: "删除标签后的未打标纸条" };
+    api.listTags.mockResolvedValue([
+      { id: "tag-video", name: "视频", createdAt: "2026-07-08T00:00:00Z", updatedAt: "2026-07-08T00:00:00Z", noteCount: 1 },
+    ]);
+    api.listNotesByTag.mockResolvedValue([taggedNote]);
+    api.listUntaggedNotes.mockResolvedValue([untaggedNote]);
+    api.deleteTags.mockResolvedValue(1);
+    render(<App />);
+
+    await userEvent.click(screen.getByRole("button", { name: "打开标签工作台" }));
+    await userEvent.click(screen.getByRole("button", { name: "选择视频标签" }));
+    await waitFor(() => expect(screen.getByText("selected:会被移出视频标签的纸条")).toBeInTheDocument());
+    await userEvent.click(screen.getByRole("button", { name: "管理标签" }));
+    await userEvent.click(await screen.findByLabelText("选择标签 视频"));
+    await userEvent.click(screen.getByRole("button", { name: "删除选中标签" }));
+
+    await waitFor(() => expect(api.deleteTags).toHaveBeenCalledWith(["tag-video"]));
+    await waitFor(() => expect(screen.getByText("selectedTag:untagged")).toBeInTheDocument());
+    expect(screen.getByText("删除标签后的未打标纸条")).toBeInTheDocument();
+    expect(screen.getByText("已删除1个标签")).toBeInTheDocument();
+  });
+
+  it("在主题管理弹窗中重命名主题", async () => {
+    api.listTopics.mockResolvedValue([
+      { id: "topic-product", name: "产品", createdAt: "2026-07-08T00:00:00Z", updatedAt: "2026-07-08T00:00:00Z", noteCount: 1 },
+    ]);
+    api.renameTopic.mockResolvedValue({ id: "topic-product", name: "项目", createdAt: "2026-07-08T00:00:00Z", updatedAt: "2026-07-08T00:00:00Z" });
+    render(<App />);
+
+    await userEvent.click(screen.getByRole("button", { name: "打开主题工作台" }));
+    await userEvent.click(screen.getByRole("button", { name: "管理主题" }));
+    expect(await screen.findByRole("dialog", { name: "主题管理弹窗" })).toBeInTheDocument();
+
+    await userEvent.clear(screen.getByLabelText("主题名称 产品"));
+    await userEvent.type(screen.getByLabelText("主题名称 产品"), "项目");
+    await userEvent.click(screen.getByRole("button", { name: "重命名主题 产品" }));
+
+    await waitFor(() => expect(api.renameTopic).toHaveBeenCalledWith("topic-product", "项目"));
+    expect(screen.getByText("主题已重命名")).toBeInTheDocument();
+  });
+
+  it("删除当前主题后回到未归类列表", async () => {
+    const topicNote = {
+      ...newNote,
+      id: "topic-note",
+      rawText: "会被移出产品主题的纸条",
+      topic: { id: "topic-product", name: "产品" },
+    };
+    const unclassifiedNote = { ...newNote, id: "unclassified-after-delete", rawText: "删除主题后的未归类纸条" };
+    api.listTopics.mockResolvedValue([
+      { id: "topic-product", name: "产品", createdAt: "2026-07-08T00:00:00Z", updatedAt: "2026-07-08T00:00:00Z", noteCount: 1 },
+    ]);
+    api.listNotesByTopic.mockResolvedValue([topicNote]);
+    api.listUnclassifiedNotes.mockResolvedValue([unclassifiedNote]);
+    api.deleteTopics.mockResolvedValue(1);
+    render(<App />);
+
+    await userEvent.click(screen.getByRole("button", { name: "打开主题工作台" }));
+    await userEvent.click(screen.getByRole("button", { name: "选择产品主题" }));
+    await waitFor(() => expect(screen.getByText("selected:会被移出产品主题的纸条")).toBeInTheDocument());
+    await userEvent.click(screen.getByRole("button", { name: "管理主题" }));
+    await userEvent.click(await screen.findByLabelText("选择主题 产品"));
+    await userEvent.click(screen.getByRole("button", { name: "删除选中主题" }));
+
+    await waitFor(() => expect(api.deleteTopics).toHaveBeenCalledWith(["topic-product"]));
+    await waitFor(() => expect(screen.getByText("selectedTopic:unclassified")).toBeInTheDocument());
+    expect(screen.getByText("删除主题后的未归类纸条")).toBeInTheDocument();
+    expect(screen.getByText("已删除1个主题")).toBeInTheDocument();
   });
 
   it("收藏、移入回收站和恢复后刷新纸条箱", async () => {
