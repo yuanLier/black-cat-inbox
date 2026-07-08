@@ -114,6 +114,28 @@ describe("NotesList", () => {
     expect(screen.getByText("没找到特别像的纸条。")).toBeDefined();
   });
 
+  it("shows organization match reasons on searched note cards", () => {
+    const topicNote = mkNote({ id: "topic-note", rawText: "主题召回" });
+    const tagNote = mkNote({ id: "tag-note", rawText: "标签召回" });
+    render(
+      <NotesList
+        title="搜索结果"
+        subtitle=""
+        notes={[topicNote, tagNote]}
+        selectedId={null}
+        searchResults={[
+          { note: topicNote, score: 1, matchReason: "主题命中", snippet: topicNote.rawText },
+          { note: tagNote, score: 0.9, matchReason: "标签命中", snippet: tagNote.rawText },
+        ]}
+        filter="all"
+        onSelect={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText("主题命中")).toBeInTheDocument();
+    expect(screen.getByText("标签命中")).toBeInTheDocument();
+  });
+
   it("calls onSelect when a note is clicked", async () => {
     const onSelect = vi.fn();
     const note = mkNote({ id: "1", rawText: "点击我" });

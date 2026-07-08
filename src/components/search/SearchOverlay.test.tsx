@@ -116,6 +116,32 @@ describe("SearchOverlay", () => {
     expect(screen.getByText("匹配的纸条")).toBeDefined();
   });
 
+  it("renders topic and tag match reasons", () => {
+    const topicResult = mkResult({
+      note: { ...mkResult().note, id: "topic-hit" },
+      snippet: "主题召回的纸条",
+      matchReason: "主题命中",
+    });
+    const tagResult = mkResult({
+      note: { ...mkResult().note, id: "tag-hit" },
+      snippet: "标签召回的纸条",
+      matchReason: "标签命中",
+    });
+    render(
+      <SearchOverlay
+        open
+        initialQuery="视频"
+        results={[topicResult, tagResult]}
+        onClose={vi.fn()}
+        onQueryChange={vi.fn()}
+        onOpenResult={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText("主题命中")).toBeInTheDocument();
+    expect(screen.getByText("标签命中")).toBeInTheDocument();
+  });
+
   it("shows empty state when no results for query", () => {
     render(
       <SearchOverlay

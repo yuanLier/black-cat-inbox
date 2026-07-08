@@ -45,6 +45,7 @@ const FILTER_TITLES: Record<NoteFilter, string> = {
 };
 
 const OPEN_SEARCH_RESULT_DELAY_MS = 140;
+const SEARCH_SUBTITLE_SUFFIX = "按原文、主题、标签与相似度排序的纸条";
 
 type MainView = NoteFilter | "tags" | "topics";
 type RefreshListOptions = {
@@ -186,7 +187,7 @@ export function MainInboxApp() {
         ? activeTopicName
         : FILTER_TITLES[filter];
   const listSubtitle = query.trim()
-    ? `猫猫为你找到了「${searchScopeTitle}」中按原文命中、字符相似与时间排序的纸条`
+    ? `猫猫为你找到了「${searchScopeTitle}」中${SEARCH_SUBTITLE_SUFFIX}`
     : activeView === "tags"
       ? `标签工作台 · ${activeTagCount} 张日常纸条`
       : activeView === "topics"

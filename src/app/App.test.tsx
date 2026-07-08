@@ -379,7 +379,7 @@ describe("MainInboxApp", () => {
     expect(screen.queryByText("喂喂猫猫收藏灵感,喂喂猫猫普通灵感")).not.toBeInTheDocument();
     expect(screen.getByText("query:喂喂猫猫")).toBeInTheDocument();
     expect(screen.getByText("title:搜索结果")).toBeInTheDocument();
-    expect(screen.getByText("subtitle:猫猫为你找到了「收藏」中按原文命中、字符相似与时间排序的纸条")).toBeInTheDocument();
+    expect(screen.getByText("subtitle:猫猫为你找到了「收藏」中按原文、主题、标签与相似度排序的纸条")).toBeInTheDocument();
   });
 
   it("清空搜索词后保留当前侧边栏范围", async () => {
@@ -444,6 +444,23 @@ describe("MainInboxApp", () => {
     expect(screen.getByText("视频剪辑灵感")).toBeInTheDocument();
   });
 
+  it("标签工作台中间栏搜索只过滤标签名", async () => {
+    api.listTags.mockResolvedValue([
+      { id: "tag-video", name: "视频", createdAt: "2026-07-08T00:00:00Z", updatedAt: "2026-07-08T00:00:00Z", noteCount: 1 },
+    ]);
+    render(<App />);
+
+    await userEvent.click(screen.getByRole("button", { name: "打开标签工作台" }));
+    await waitFor(() => expect(screen.getByText("activeView:tags")).toBeInTheDocument());
+    api.searchNotes.mockClear();
+    await userEvent.click(screen.getByRole("button", { name: "输入标签搜索词" }));
+
+    expect(screen.getByText("tagQuery:视")).toBeInTheDocument();
+    expect(screen.getByText("query:")).toBeInTheDocument();
+    expect(screen.getByText("activeView:tags")).toBeInTheDocument();
+    expect(api.searchNotes).not.toHaveBeenCalled();
+  });
+
   it("标签工作台顶部搜索跳回全局纸条搜索", async () => {
     const globalNote = { ...newNote, id: "global-note", rawText: "视频之外的全局灵感" };
     api.listUntaggedNotes.mockResolvedValue([{ ...newNote, rawText: "未打标纸条" }]);
@@ -459,7 +476,7 @@ describe("MainInboxApp", () => {
     await waitFor(() => expect(api.searchNotes).toHaveBeenCalledWith(expect.objectContaining({ scope: "all", includeDeleted: false })));
     expect(screen.getByText("activeView:all")).toBeInTheDocument();
     expect(screen.getByText("title:搜索结果")).toBeInTheDocument();
-    expect(screen.getByText("subtitle:猫猫为你找到了「全部纸条」中按原文命中、字符相似与时间排序的纸条")).toBeInTheDocument();
+    expect(screen.getByText("subtitle:猫猫为你找到了「全部纸条」中按原文、主题、标签与相似度排序的纸条")).toBeInTheDocument();
   });
 
   it("当前纸条移出所选标签后立即离开工作台列表", async () => {
@@ -537,6 +554,23 @@ describe("MainInboxApp", () => {
     expect(screen.getByText("产品路线灵感")).toBeInTheDocument();
   });
 
+  it("主题工作台中间栏搜索只过滤主题名", async () => {
+    api.listTopics.mockResolvedValue([
+      { id: "topic-product", name: "产品", createdAt: "2026-07-08T00:00:00Z", updatedAt: "2026-07-08T00:00:00Z", noteCount: 1 },
+    ]);
+    render(<App />);
+
+    await userEvent.click(screen.getByRole("button", { name: "打开主题工作台" }));
+    await waitFor(() => expect(screen.getByText("activeView:topics")).toBeInTheDocument());
+    api.searchNotes.mockClear();
+    await userEvent.click(screen.getByRole("button", { name: "输入主题搜索词" }));
+
+    expect(screen.getByText("topicQuery:产")).toBeInTheDocument();
+    expect(screen.getByText("query:")).toBeInTheDocument();
+    expect(screen.getByText("activeView:topics")).toBeInTheDocument();
+    expect(api.searchNotes).not.toHaveBeenCalled();
+  });
+
   it("主题工作台顶部搜索跳回全局纸条搜索", async () => {
     const globalNote = { ...newNote, id: "global-topic-note", rawText: "主题之外的全局灵感" };
     api.listUnclassifiedNotes.mockResolvedValue([{ ...newNote, rawText: "未归类纸条" }]);
@@ -552,7 +586,7 @@ describe("MainInboxApp", () => {
     await waitFor(() => expect(api.searchNotes).toHaveBeenCalledWith(expect.objectContaining({ scope: "all", includeDeleted: false })));
     expect(screen.getByText("activeView:all")).toBeInTheDocument();
     expect(screen.getByText("title:搜索结果")).toBeInTheDocument();
-    expect(screen.getByText("subtitle:猫猫为你找到了「全部纸条」中按原文命中、字符相似与时间排序的纸条")).toBeInTheDocument();
+    expect(screen.getByText("subtitle:猫猫为你找到了「全部纸条」中按原文、主题、标签与相似度排序的纸条")).toBeInTheDocument();
   });
 
   it("当前纸条移出所选主题后立即离开工作台列表", async () => {
