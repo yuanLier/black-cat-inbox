@@ -183,9 +183,10 @@ pub fn list_notes_by_topic(conn: &Connection, topic_id: &str) -> Result<Vec<Note
     let rows = stmt
         .query_map(params![topic_id], note_repository::map_note_for_search)
         .map_err(|error| error.to_string())?;
-    let notes = rows
+    let mut notes = rows
         .collect::<Result<Vec<_>, _>>()
         .map_err(|error| error.to_string())?;
+    note_repository::hydrate_notes(conn, &mut notes)?;
     Ok(notes)
 }
 
@@ -202,9 +203,10 @@ pub fn list_unclassified_notes(conn: &Connection) -> Result<Vec<Note>, String> {
     let rows = stmt
         .query_map([], note_repository::map_note_for_search)
         .map_err(|error| error.to_string())?;
-    let notes = rows
+    let mut notes = rows
         .collect::<Result<Vec<_>, _>>()
         .map_err(|error| error.to_string())?;
+    note_repository::hydrate_notes(conn, &mut notes)?;
     Ok(notes)
 }
 
@@ -323,6 +325,7 @@ fn map_topic_with_count(row: &Row<'_>) -> rusqlite::Result<TopicWithCount> {
 mod tests {
     use super::*;
     use crate::core::note_repository::{create_note, delete_note, get_note, CreateNoteInput};
+    use crate::core::tag_repository::{add_tag_to_note, create_tag};
     use crate::db::run_migrations;
 
     fn setup() -> Connection {
@@ -410,6 +413,32 @@ mod tests {
         assert_eq!(related.len(), 1);
         assert_eq!(topics[0].note_count, 1);
         assert_eq!(count_unclassified_notes(&conn).unwrap(), 0);
+    }
+
+    #[test]
+    fn list_notes_by_topic_returns_hydrated_notes() {
+        let mut conn = setup();
+        let note = create_one(&mut conn, "带完整整理信息的主题纸条");
+        let topic = create_topic(&conn, "新主题").unwrap();
+        let first_tag = create_tag(&conn, "托尔斯泰").unwrap();
+        let second_tag = create_tag(&conn, "小标签").unwrap();
+
+        set_note_topic(&mut conn, &note.id, Some(&topic.id)).unwrap();
+        add_tag_to_note(&mut conn, &note.id, &first_tag.id).unwrap();
+        add_tag_to_note(&mut conn, &note.id, &second_tag.id).unwrap();
+
+        let related = list_notes_by_topic(&conn, &topic.id).unwrap();
+
+        assert_eq!(related.len(), 1);
+        assert_eq!(related[0].topic.as_ref().unwrap().name, "新主题");
+        assert_eq!(
+            related[0]
+                .tags
+                .iter()
+                .map(|tag| tag.name.as_str())
+                .collect::<Vec<_>>(),
+            vec!["托尔斯泰", "小标签"]
+        );
     }
 
     #[test]

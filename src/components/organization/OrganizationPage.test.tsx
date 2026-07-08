@@ -174,7 +174,7 @@ describe("OrganizationPage", () => {
     expect(onCreateAndAddTag).not.toHaveBeenCalled();
   });
 
-  it("aligns dock and related cards to the selected tag context", () => {
+  it("does not synthesize selected tag context into stale note data", () => {
     const staleTagNote: Note = { ...note, tags: [], topic: null };
     renderPage({
       selectedId: "tag-tolstoy",
@@ -186,12 +186,12 @@ describe("OrganizationPage", () => {
 
     const dock = within(screen.getByLabelText("猫猫整理 Dock"));
     expect(screen.getByRole("heading", { name: "托尔斯泰 · 1 张纸条" })).toBeInTheDocument();
-    expect(screen.getAllByText("托尔斯泰").length).toBeGreaterThanOrEqual(2);
-    expect(screen.getByText("未归类 · 托尔斯泰")).toBeInTheDocument();
-    expect(dock.queryByText("未打标")).not.toBeInTheDocument();
+    expect(screen.getByText("未归类 · 未打标")).toBeInTheDocument();
+    expect(dock.getByText("未打标")).toBeInTheDocument();
+    expect(dock.queryByText("托尔斯泰")).not.toBeInTheDocument();
   });
 
-  it("aligns dock and related cards to the selected topic context", () => {
+  it("does not synthesize selected topic context into stale note data", () => {
     const staleTopicNote: Note = { ...note, topic: null, tags: [] };
     renderPage({
       kind: "topics",
@@ -206,9 +206,9 @@ describe("OrganizationPage", () => {
 
     const dock = within(screen.getByLabelText("猫猫整理 Dock"));
     expect(screen.getByRole("heading", { name: "Test · 3 张纸条" })).toBeInTheDocument();
-    expect(screen.getAllByText("Test").length).toBeGreaterThanOrEqual(2);
-    expect(screen.getByText("Test · 未打标")).toBeInTheDocument();
-    expect(dock.queryByText("未归类")).not.toBeInTheDocument();
+    expect(screen.getByText("未归类 · 未打标")).toBeInTheDocument();
+    expect(dock.getByRole("button", { name: "选择主题" })).toHaveTextContent("未归类");
+    expect(dock.queryByText("Test")).not.toBeInTheDocument();
   });
 
   it("truncates long related note organization summaries and keeps the full value on hover", () => {

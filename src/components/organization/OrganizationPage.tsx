@@ -71,22 +71,11 @@ export function OrganizationPage(props: OrganizationPageProps) {
   const selectedItem = props.selectedId ? props.items.find((item) => item.id === props.selectedId) ?? null : null;
   const selectedName = props.selectedId ? selectedItem?.name ?? copy.title : props.virtualLabel;
   const selectedCount = props.selectedId ? selectedItem?.noteCount ?? props.notes.length : props.virtualCount;
-  const organizationContext = { kind: props.kind, id: props.selectedId, name: selectedName };
-  const contextualNotes = useMemo(
-    () => props.notes.map((note) => ({ displayNote: withOrganizationContext(note, organizationContext), sourceNote: note })),
-    [organizationContext.id, organizationContext.kind, organizationContext.name, props.notes],
-  );
-  const contextualSelectedNote = useMemo(
-    () => props.selectedNote ? withOrganizationContext(props.selectedNote, organizationContext) : null,
-    [organizationContext.id, organizationContext.kind, organizationContext.name, props.selectedNote],
-  );
 
   return (
     <>
       <OrganizationIndexPane
         {...props}
-        selectedNote={contextualSelectedNote}
-        sourceSelectedNote={props.selectedNote}
         title={copy.title}
         subtitle={copy.subtitle}
         searchPlaceholder={copy.searchPlaceholder}
@@ -97,8 +86,8 @@ export function OrganizationPage(props: OrganizationPageProps) {
       <OrganizationRelatedNotesPane
         kind={props.kind}
         title={`${selectedName} · ${selectedCount} 张纸条`}
-        notes={contextualNotes}
-        selectedId={contextualSelectedNote?.id ?? null}
+        notes={props.notes}
+        selectedId={props.selectedNote?.id ?? null}
         emptyTitle={copy.emptyNotesTitle}
         emptyDescription={copy.emptyNotesDescription}
         onSelectNote={props.onSelectNote}
@@ -108,7 +97,6 @@ export function OrganizationPage(props: OrganizationPageProps) {
 }
 
 type OrganizationIndexPaneProps = OrganizationPageProps & {
-  sourceSelectedNote: Note | null;
   title: string;
   subtitle: string;
   searchPlaceholder: string;
@@ -131,7 +119,6 @@ export function OrganizationIndexPane({
   emptyCatalog,
   items,
   selectedNote,
-  sourceSelectedNote,
   tags,
   topics,
   onQueryChange,
@@ -191,7 +178,6 @@ export function OrganizationIndexPane({
 
       <CatOrganizeDock
         note={selectedNote}
-        sourceNote={sourceSelectedNote}
         tags={tags}
         topics={topics}
         onAddTag={onAddTag}
@@ -252,7 +238,7 @@ export function OrganizationRow({ name, count, selected, tone, onSelect }: Organ
 type OrganizationRelatedNotesPaneProps = {
   kind: OrganizationKind;
   title: string;
-  notes: Array<{ displayNote: Note; sourceNote: Note }>;
+  notes: Note[];
   selectedId: string | null;
   emptyTitle: string;
   emptyDescription: string;
@@ -270,8 +256,8 @@ export function OrganizationRelatedNotesPane({ kind, title, notes, selectedId, e
       </div>
       <div className="related-note-list">
         {notes.length ? (
-          notes.map(({ displayNote, sourceNote }) => (
-            <RelatedNoteCard key={sourceNote.id} note={displayNote} sourceNote={sourceNote} selected={selectedId === sourceNote.id} onSelect={onSelectNote} />
+          notes.map((note) => (
+            <RelatedNoteCard key={note.id} note={note} selected={selectedId === note.id} onSelect={onSelectNote} />
           ))
         ) : (
           <EmptyState title={emptyTitle} description={emptyDescription} />
@@ -283,16 +269,15 @@ export function OrganizationRelatedNotesPane({ kind, title, notes, selectedId, e
 
 type RelatedNoteCardProps = {
   note: Note;
-  sourceNote: Note;
   selected: boolean;
   onSelect: (note: Note) => void;
 };
 
-export function RelatedNoteCard({ note, sourceNote, selected, onSelect }: RelatedNoteCardProps) {
+export function RelatedNoteCard({ note, selected, onSelect }: RelatedNoteCardProps) {
   const organizationSummary = formatRelatedNoteOrganizationSummary(note);
 
   return (
-    <button className="related-note-card" type="button" data-selected={selected} onClick={() => onSelect(sourceNote)}>
+    <button className="related-note-card" type="button" data-selected={selected} onClick={() => onSelect(note)}>
       <p>{note.rawText}</p>
       <span className="related-note-meta">
         <span>{formatDateTime(note.createdAt)}</span>
@@ -304,7 +289,6 @@ export function RelatedNoteCard({ note, sourceNote, selected, onSelect }: Relate
 
 type CatOrganizeDockProps = {
   note: Note | null;
-  sourceNote: Note | null;
   tags: TagWithCount[];
   topics: TopicWithCount[];
   onAddTag: (note: Note, tagId: string) => void;
@@ -316,7 +300,6 @@ type CatOrganizeDockProps = {
 
 export function CatOrganizeDock({
   note,
-  sourceNote,
   tags,
   topics,
   onAddTag,
@@ -325,8 +308,6 @@ export function CatOrganizeDock({
   onSetTopic,
   onCreateAndSetTopic,
 }: CatOrganizeDockProps) {
-  const actionNote = sourceNote ?? note;
-
   return (
     <section className="cat-organize-dock" aria-label="猫猫整理 Dock">
       <svg className="dock-ears" viewBox="0 0 340 70" aria-hidden="true">
@@ -340,8 +321,8 @@ export function CatOrganizeDock({
       </div>
       {note ? (
         <div className="cat-organize-controls">
-          <TopicPickerPopover note={note} actionNote={actionNote ?? note} topics={topics} onSetTopic={onSetTopic} onCreateAndSetTopic={onCreateAndSetTopic} />
-          <TagPickerPopover note={note} actionNote={actionNote ?? note} tags={tags} onAddTag={onAddTag} onRemoveTag={onRemoveTag} onCreateAndAddTag={onCreateAndAddTag} />
+          <TopicPickerPopover note={note} topics={topics} onSetTopic={onSetTopic} onCreateAndSetTopic={onCreateAndSetTopic} />
+          <TagPickerPopover note={note} tags={tags} onAddTag={onAddTag} onRemoveTag={onRemoveTag} onCreateAndAddTag={onCreateAndAddTag} />
         </div>
       ) : (
         <p className="cat-organize-empty">选择一张纸条后，可以在这里设置主题和标签。</p>
@@ -352,13 +333,12 @@ export function CatOrganizeDock({
 
 type TopicPickerPopoverProps = {
   note: Note;
-  actionNote: Note;
   topics: TopicWithCount[];
   onSetTopic: (note: Note, topicId: string | null) => void;
   onCreateAndSetTopic: (note: Note, name: string) => void;
 };
 
-export function TopicPickerPopover({ note, actionNote, topics, onSetTopic, onCreateAndSetTopic }: TopicPickerPopoverProps) {
+export function TopicPickerPopover({ note, topics, onSetTopic, onCreateAndSetTopic }: TopicPickerPopoverProps) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const { anchorRef, popoverStyle } = useDockPopoverPosition(open, { alignOffset: 0, width: 244 });
@@ -380,12 +360,12 @@ export function TopicPickerPopover({ note, actionNote, topics, onSetTopic, onCre
 
   function createTopic() {
     if (!canCreate) return;
-    onCreateAndSetTopic(actionNote, cleanQuery);
+    onCreateAndSetTopic(note, cleanQuery);
     closePopover();
   }
 
   function selectTopic(topicId: string | null) {
-    onSetTopic(actionNote, topicId);
+    onSetTopic(note, topicId);
     closePopover();
   }
 
@@ -435,14 +415,13 @@ export function TopicPickerPopover({ note, actionNote, topics, onSetTopic, onCre
 
 type TagPickerPopoverProps = {
   note: Note;
-  actionNote: Note;
   tags: TagWithCount[];
   onAddTag: (note: Note, tagId: string) => void;
   onRemoveTag: (note: Note, tagId: string) => void;
   onCreateAndAddTag: (note: Note, name: string) => void;
 };
 
-export function TagPickerPopover({ note, actionNote, tags, onAddTag, onRemoveTag, onCreateAndAddTag }: TagPickerPopoverProps) {
+export function TagPickerPopover({ note, tags, onAddTag, onRemoveTag, onCreateAndAddTag }: TagPickerPopoverProps) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const { anchorRef, popoverStyle } = useDockPopoverPosition(open, { alignOffset: -84, width: 260 });
@@ -465,12 +444,12 @@ export function TagPickerPopover({ note, actionNote, tags, onAddTag, onRemoveTag
 
   function createTag() {
     if (!canCreate) return;
-    onCreateAndAddTag(actionNote, cleanQuery);
+    onCreateAndAddTag(note, cleanQuery);
     closePopover();
   }
 
   function addTag(tagId: string) {
-    onAddTag(actionNote, tagId);
+    onAddTag(note, tagId);
     closePopover();
   }
 
@@ -482,7 +461,7 @@ export function TagPickerPopover({ note, actionNote, tags, onAddTag, onRemoveTag
           {(note.tags ?? []).length ? (note.tags ?? []).map((tag) => (
             <span className="dock-chip" key={tag.id}>
               {tag.name}
-              <button type="button" aria-label={`移除标签 ${tag.name}`} onClick={() => onRemoveTag(actionNote, tag.id)}>×</button>
+              <button type="button" aria-label={`移除标签 ${tag.name}`} onClick={() => onRemoveTag(note, tag.id)}>×</button>
             </span>
           )) : <span className="dock-empty-chip">未打标</span>}
           {atLimit ? (
@@ -586,25 +565,6 @@ function useDismissableDockPopover(
       document.removeEventListener("keydown", handleKeyDown, true);
     };
   }, [anchorRef, onClose, open, popoverRef]);
-}
-
-type OrganizationContext = {
-  kind: OrganizationKind;
-  id: string | null;
-  name: string;
-};
-
-function withOrganizationContext(note: Note, context: OrganizationContext): Note {
-  if (context.kind === "tags") {
-    if (!context.id) return { ...note, tags: [] };
-    const tags = note.tags ?? [];
-    if (tags.some((tag) => tag.id === context.id)) return note;
-    return { ...note, tags: [...tags, { id: context.id, name: context.name }] };
-  }
-
-  if (!context.id) return { ...note, topic: null };
-  if (note.topic?.id === context.id && note.topic.name === context.name) return note;
-  return { ...note, topic: { id: context.id, name: context.name } };
 }
 
 function formatRelatedNoteOrganizationSummary(note: Note) {
