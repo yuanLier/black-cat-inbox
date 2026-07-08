@@ -64,7 +64,7 @@ export function NotesLayout(props: NotesLayoutProps) {
       <div className="titlebar" aria-label="窗口栏" data-tauri-drag-region>
         <div className="titlebar-drag-spacer" aria-hidden="true" data-tauri-drag-region />
         <div className="titlebar-center">黑猫纸条箱 · 本地纸条后台</div>
-        <div className="sync-copy">本地数据库 · 可导出 Markdown</div>
+        <div className="sync-copy">本地数据库 · 手动整理</div>
       </div>
 
       <div className="app-frame">

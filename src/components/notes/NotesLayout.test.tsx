@@ -51,6 +51,13 @@ function renderLayout(overrides: Partial<Parameters<typeof NotesLayout>[0]> = {}
 }
 
 describe("NotesLayout", () => {
+  it("describes only implemented local organization capabilities", () => {
+    renderLayout();
+
+    expect(screen.getByText("本地数据库 · 手动整理")).toBeInTheDocument();
+    expect(screen.queryByText("本地数据库 · 可导出 Markdown")).not.toBeInTheDocument();
+  });
+
   it("clears the search query without opening the search overlay", async () => {
     const onQueryChange = vi.fn();
     const onOpenSearch = vi.fn();
