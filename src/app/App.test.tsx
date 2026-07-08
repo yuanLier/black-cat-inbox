@@ -113,7 +113,7 @@ vi.mock("../modules/app/windowApi", () => ({
 vi.mock("../components/notes/NotesLayout", () => ({
   NotesLayout: (props: {
     activeView: "all" | "today" | "week" | "favorite" | "trash" | "tags" | "topics";
-    notes: Array<{ rawText: string }>;
+    notes: Array<{ rawText: string; tags?: Array<{ id: string; name: string }>; topic?: { id: string; name: string } | null }>;
     selectedNote: (typeof newNote & { tags?: Array<{ id: string; name: string }>; topic?: { id: string; name: string } | null }) | null;
     query: string;
     counts: Record<string, number>;
@@ -132,6 +132,7 @@ vi.mock("../components/notes/NotesLayout", () => ({
     onOpenTopicWorkbench: () => void;
     onQueryChange: (query: string) => void;
     onOpenCapture: () => void;
+    onAddTag: (note: typeof newNote, tagId: string) => void;
     onToggleFavorite: (note: typeof newNote) => void;
     onDelete: (note: typeof newNote) => void;
     onRemoveTag: (note: typeof newNote, tagId: string) => void;
@@ -155,6 +156,7 @@ vi.mock("../components/notes/NotesLayout", () => ({
       <button onClick={() => props.organizationPage?.onSelectItem("topic-product")}>选择产品主题</button>
       <button onClick={() => props.organizationPage?.onQueryChange("产")}>输入主题搜索词</button>
       <button onClick={() => props.organizationPage?.kind === "topics" && props.organizationPage.onManage()}>管理主题</button>
+      <button onClick={() => props.selectedNote && props.onAddTag(props.selectedNote, "tag-test")}>添加 test 标签</button>
       <button onClick={() => props.selectedNote && props.onRemoveTag(props.selectedNote, "tag-video")}>移除当前标签</button>
       <button onClick={() => props.selectedNote && props.onSetTopic(props.selectedNote, null)}>清空当前主题</button>
       <button onClick={() => props.onToggleFavorite(newNote)}>收藏纸条</button>
@@ -171,6 +173,8 @@ vi.mock("../components/notes/NotesLayout", () => ({
       <span>title:{props.listTitle}</span>
       <span>subtitle:{props.listSubtitle}</span>
       <span>selected:{props.selectedNote?.rawText ?? "none"}</span>
+      <span>selectedTags:{props.selectedNote?.tags?.map((tag) => tag.name).join("|") ?? "none"}</span>
+      <span>noteTags:{props.notes.map((note) => note.tags?.map((tag) => tag.name).join("|") ?? "none").join(";")}</span>
       <span>{props.notes.map((note) => note.rawText).join(",")}</span>
     </div>
   ),
@@ -511,6 +515,45 @@ describe("MainInboxApp", () => {
     await waitFor(() => expect(api.removeTagFromNote).toHaveBeenCalledWith("tagged-note", "tag-video"));
     await waitFor(() => expect(screen.getByText("selected:下一张视频纸条")).toBeInTheDocument());
     expect(screen.queryByText("带视频标签的纸条,下一张视频纸条")).not.toBeInTheDocument();
+  });
+
+  it("标签工作台添加标签后同步更新右侧列表中的纸条摘要数据", async () => {
+    const taggedNote = {
+      ...newNote,
+      id: "tagged-note",
+      rawText: "托尔斯泰标签下的纸条",
+      tags: [{ id: "tag-video", name: "托尔斯泰" }],
+    };
+    const updatedNote = {
+      ...taggedNote,
+      tags: [
+        { id: "tag-video", name: "托尔斯泰" },
+        { id: "tag-test", name: "test" },
+      ],
+    };
+    api.listTags.mockResolvedValue([
+      { id: "tag-video", name: "托尔斯泰", createdAt: "2026-07-08T00:00:00Z", updatedAt: "2026-07-08T00:00:00Z", noteCount: 1 },
+      { id: "tag-new", name: "新标签", createdAt: "2026-07-08T00:00:00Z", updatedAt: "2026-07-08T00:00:00Z", noteCount: 1 },
+      { id: "tag-test", name: "test", createdAt: "2026-07-08T00:00:00Z", updatedAt: "2026-07-08T00:00:00Z", noteCount: 1 },
+    ]);
+    api.listNotesByTag
+      .mockResolvedValueOnce([taggedNote])
+      .mockResolvedValueOnce([taggedNote]);
+    api.getNote.mockResolvedValue(updatedNote);
+    api.addTagToNote.mockResolvedValue(undefined);
+    render(<App />);
+
+    await userEvent.click(screen.getByRole("button", { name: "打开标签工作台" }));
+    await userEvent.click(screen.getByRole("button", { name: "选择视频标签" }));
+    await waitFor(() => expect(screen.getByText("selected:托尔斯泰标签下的纸条")).toBeInTheDocument());
+
+    await userEvent.click(screen.getByRole("button", { name: "添加 test 标签" }));
+
+    await waitFor(() => expect(api.addTagToNote).toHaveBeenCalledWith("tagged-note", "tag-test"));
+    expect(api.addTagToNote).toHaveBeenCalledTimes(1);
+    expect(api.createTag).not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.getByText("selectedTags:托尔斯泰|test")).toBeInTheDocument());
+    expect(screen.getByText("noteTags:托尔斯泰|test")).toBeInTheDocument();
   });
 
   it("打开主题工作台后默认展示未归类纸条", async () => {

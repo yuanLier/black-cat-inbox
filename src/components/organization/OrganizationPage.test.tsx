@@ -152,6 +152,28 @@ describe("OrganizationPage", () => {
     expect(screen.queryByRole("dialog", { name: "添加标签" })).not.toBeInTheDocument();
   });
 
+  it("adds only the selected existing tag from the dock tag search", async () => {
+    const onAddTag = vi.fn();
+    const onCreateAndAddTag = vi.fn();
+    renderPage({
+      onAddTag,
+      onCreateAndAddTag,
+      tags: [
+        { id: "tag-video", name: "视频", createdAt: "2026-07-08T00:00:00Z", updatedAt: "2026-07-08T00:00:00Z", noteCount: 6 },
+        { id: "tag-test", name: "test", createdAt: "2026-07-08T00:00:00Z", updatedAt: "2026-07-08T00:00:00Z", noteCount: 1 },
+      ],
+    });
+
+    await userEvent.click(screen.getByRole("button", { name: "+ 添加标签" }));
+    const tagDialog = screen.getByRole("dialog", { name: "添加标签" });
+    await userEvent.type(within(tagDialog).getByLabelText("搜索或输入标签名"), "test");
+    await userEvent.click(within(tagDialog).getByRole("button", { name: "test 1 张" }));
+
+    expect(onAddTag).toHaveBeenCalledOnce();
+    expect(onAddTag).toHaveBeenCalledWith(note, "tag-test");
+    expect(onCreateAndAddTag).not.toHaveBeenCalled();
+  });
+
   it("aligns dock and related cards to the selected tag context", () => {
     const staleTagNote: Note = { ...note, tags: [], topic: null };
     renderPage({

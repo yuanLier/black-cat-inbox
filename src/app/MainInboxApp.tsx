@@ -308,6 +308,10 @@ export function MainInboxApp() {
     preferredNoteId.current = noteId;
     const [updated, nextNotes] = await Promise.all([getNote(noteId), refreshList({ keepMissingPreferred: false }), refreshOrganization()]);
     if (nextNotes.some((note) => note.id === noteId)) {
+      setNotes(nextNotes.map((note) => note.id === noteId ? updated : note));
+      setSearchResults((current) => current?.map((result) => (
+        result.note.id === noteId ? { ...result, note: updated } : result
+      )) ?? current);
       setSelectedNote(updated);
     }
   }
