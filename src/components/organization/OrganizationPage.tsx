@@ -1,4 +1,5 @@
-import { useMemo, useState, type CSSProperties } from "react";
+import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { createPortal } from "react-dom";
 import type { Note } from "../../modules/notes/noteTypes";
 import type { TagWithCount, TopicWithCount } from "../../modules/organization/organizationApi";
 import { Button } from "../ui/Button";
@@ -340,6 +341,7 @@ type TopicPickerPopoverProps = {
 export function TopicPickerPopover({ note, topics, onSetTopic, onCreateAndSetTopic }: TopicPickerPopoverProps) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
+  const { anchorRef, popoverStyle } = useDockPopoverPosition(open, { alignOffset: 0, width: 244 });
   const cleanQuery = query.trim();
   const normalizedQuery = normalizeOrganizationName(cleanQuery);
   const visibleTopics = useMemo(() => {
@@ -366,12 +368,12 @@ export function TopicPickerPopover({ note, topics, onSetTopic, onCreateAndSetTop
     <div className="dock-org-row">
       <span className="dock-org-label">主题</span>
       <div className="dock-picker-wrap">
-        <button className="dock-topic-chip" type="button" aria-expanded={open} aria-label="选择主题" onClick={() => setOpen((current) => !current)}>
+        <button ref={anchorRef} className="dock-topic-chip" type="button" aria-expanded={open} aria-label="选择主题" onClick={() => setOpen((current) => !current)}>
           {note.topic?.name ?? "未归类"}
           <span aria-hidden="true">⌄</span>
         </button>
-        {open ? (
-          <div className="dock-popover dock-topic-popover" role="dialog" aria-label="选择主题">
+        {open ? createPortal((
+          <div className="dock-popover dock-topic-popover" role="dialog" aria-label="选择主题" style={popoverStyle}>
             <input
               autoFocus
               aria-label="搜索或输入主题名"
@@ -400,7 +402,7 @@ export function TopicPickerPopover({ note, topics, onSetTopic, onCreateAndSetTop
               {!visibleTopics.length && !canCreate ? <p className="dock-popover-empty">没有匹配主题。</p> : null}
             </div>
           </div>
-        ) : null}
+        ), document.body) : null}
       </div>
     </div>
   );
@@ -417,6 +419,7 @@ type TagPickerPopoverProps = {
 export function TagPickerPopover({ note, tags, onAddTag, onRemoveTag, onCreateAndAddTag }: TagPickerPopoverProps) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
+  const { anchorRef, popoverStyle } = useDockPopoverPosition(open, { alignOffset: -84, width: 260 });
   const currentTagIds = useMemo(() => new Set((note.tags ?? []).map((tag) => tag.id)), [note.tags]);
   const atLimit = (note.tags ?? []).length >= 6;
   const cleanQuery = query.trim();
@@ -455,11 +458,11 @@ export function TagPickerPopover({ note, tags, onAddTag, onRemoveTag, onCreateAn
             <span className="dock-limit-chip">最多 6 个标签</span>
           ) : (
             <div className="dock-picker-wrap">
-              <button className="dock-add-tag" type="button" aria-expanded={open} onClick={() => setOpen((current) => !current)}>
+              <button ref={anchorRef} className="dock-add-tag" type="button" aria-expanded={open} onClick={() => setOpen((current) => !current)}>
                 + 添加标签
               </button>
-              {open ? (
-                <div className="dock-popover dock-tag-popover" role="dialog" aria-label="添加标签">
+              {open ? createPortal((
+                <div className="dock-popover dock-tag-popover" role="dialog" aria-label="添加标签" style={popoverStyle}>
                   <input
                     autoFocus
                     aria-label="搜索或输入标签名"
@@ -488,13 +491,44 @@ export function TagPickerPopover({ note, tags, onAddTag, onRemoveTag, onCreateAn
                     {!visibleTags.length && !canCreate ? <p className="dock-popover-empty">没有匹配标签。</p> : null}
                   </div>
                 </div>
-              ) : null}
+              ), document.body) : null}
             </div>
           )}
         </div>
       </div>
     </div>
   );
+}
+
+function useDockPopoverPosition(open: boolean, { alignOffset, width }: { alignOffset: number; width: number }) {
+  const anchorRef = useRef<HTMLButtonElement | null>(null);
+  const [popoverStyle, setPopoverStyle] = useState<CSSProperties>({ visibility: "hidden" });
+
+  useLayoutEffect(() => {
+    if (!open || !anchorRef.current) return;
+
+    const rect = anchorRef.current.getBoundingClientRect();
+    const viewportWidth = window.innerWidth || document.documentElement.clientWidth || 1024;
+    const left = clamp(rect.left + alignOffset, 16, Math.max(16, viewportWidth - width - 16));
+    const top = Math.max(16, rect.top - 8);
+
+    setPopoverStyle({
+      position: "fixed",
+      left,
+      top,
+      right: "auto",
+      bottom: "auto",
+      width,
+      transform: "translateY(-100%)",
+      visibility: "visible",
+    });
+  }, [alignOffset, open, width]);
+
+  return { anchorRef, popoverStyle };
+}
+
+function clamp(value: number, min: number, max: number) {
+  return Math.min(Math.max(value, min), max);
 }
 
 function normalizeOrganizationName(value: string) {
