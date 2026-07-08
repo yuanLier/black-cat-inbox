@@ -28,11 +28,14 @@ describe("OrganizationManagementDialog", () => {
       />,
     );
 
+    await userEvent.click(screen.getByRole("button", { name: "重命名标签 视频" }));
     await userEvent.clear(screen.getByLabelText("标签名称 视频"));
     await userEvent.type(screen.getByLabelText("标签名称 视频"), "剪辑");
     await userEvent.click(screen.getByRole("button", { name: "重命名标签 视频" }));
 
     expect(onRename).toHaveBeenCalledWith("tag-video", "剪辑");
+    expect(screen.getAllByText("重命名").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("删除").length).toBeGreaterThan(0);
   });
 
   it("selects multiple items and deletes them together", async () => {
@@ -70,13 +73,13 @@ describe("OrganizationManagementDialog", () => {
     );
 
     await userEvent.type(screen.getByPlaceholderText("搜索标签"), "读");
-    expect(screen.getByDisplayValue("读书")).toBeInTheDocument();
-    expect(screen.queryByDisplayValue("视频")).not.toBeInTheDocument();
+    expect(screen.getByText("读书")).toBeInTheDocument();
+    expect(screen.queryByText("视频")).not.toBeInTheDocument();
 
     await userEvent.clear(screen.getByPlaceholderText("搜索标签"));
-    await userEvent.click(screen.getByLabelText("只看空项"));
-    expect(screen.getByDisplayValue("空标签")).toBeInTheDocument();
-    expect(screen.queryByDisplayValue("读书")).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "空标签" }));
+    expect(screen.getByLabelText("选择标签 空标签")).toBeInTheDocument();
+    expect(screen.queryByText("读书")).not.toBeInTheDocument();
   });
 
   it("deletes one item and cleans empty items", async () => {
@@ -93,11 +96,45 @@ describe("OrganizationManagementDialog", () => {
       />,
     );
 
+    expect(screen.queryByText("发现 0 个空标签")).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "删除标签 视频" }));
     expect(onDelete).toHaveBeenCalledWith(["tag-video"]);
 
-    await userEvent.click(screen.getByRole("button", { name: "清理空项" }));
+    await userEvent.click(screen.getByRole("button", { name: "清理空标签" }));
     expect(onDelete).toHaveBeenLastCalledWith(["tag-empty"]);
+  });
+
+  it("keeps filter state when the item list changes after deletion", async () => {
+    const { rerender } = render(
+      <OrganizationManagementDialog
+        open
+        kind="tags"
+        items={itemsWithEmpty}
+        busy={false}
+        onClose={vi.fn()}
+        onRename={vi.fn()}
+        onDelete={vi.fn()}
+      />,
+    );
+
+    await userEvent.click(screen.getByRole("button", { name: "空标签" }));
+    expect(screen.getByLabelText("选择标签 空标签")).toBeInTheDocument();
+
+    rerender(
+      <OrganizationManagementDialog
+        open
+        kind="tags"
+        items={items}
+        busy={false}
+        onClose={vi.fn()}
+        onRename={vi.fn()}
+        onDelete={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByRole("button", { name: "空标签" }).getAttribute("data-active")).toBe("true");
+    expect(screen.queryByText("发现 0 个空标签")).not.toBeInTheDocument();
+    expect(screen.getByText("没有匹配的标签。")).toBeInTheDocument();
   });
 
   it("cancels a pending rename draft", async () => {
@@ -113,11 +150,13 @@ describe("OrganizationManagementDialog", () => {
       />,
     );
 
+    await userEvent.click(screen.getByRole("button", { name: "重命名标签 视频" }));
     await userEvent.clear(screen.getByLabelText("标签名称 视频"));
     await userEvent.type(screen.getByLabelText("标签名称 视频"), "剪辑");
     await userEvent.click(screen.getByRole("button", { name: "取消重命名标签 视频" }));
 
-    expect(screen.getByLabelText("标签名称 视频")).toHaveValue("视频");
+    expect(screen.queryByLabelText("标签名称 视频")).not.toBeInTheDocument();
+    expect(screen.getByText("视频")).toBeInTheDocument();
   });
 
   it("renders topic copy and empty state", () => {

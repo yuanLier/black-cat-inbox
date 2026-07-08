@@ -67,7 +67,7 @@ describe("OrganizationPage", () => {
     expect(screen.getByText("小视频创作 · 视频 | VB小玩意")).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "纸条详情" })).not.toBeInTheDocument();
     expect(screen.queryByText("创建时间")).not.toBeInTheDocument();
-    expect(screen.queryByText("编辑原文")).not.toBeInTheDocument();
+    expect(screen.queryByText("编辑")).not.toBeInTheDocument();
   });
 
   it("shows the empty tag state and keeps the dock empty when no note is selected", () => {
@@ -90,6 +90,24 @@ describe("OrganizationPage", () => {
     await userEvent.click(screen.getByRole("button", { name: /可以录一个 30 秒小视频/ }));
 
     expect(onSelectNote).toHaveBeenCalledWith(note);
+  });
+
+  it("creates a new organization item from the search field with Enter", async () => {
+    const onCreateItem = vi.fn();
+    renderPage({ query: "ee", items: [], onCreateItem });
+
+    await userEvent.type(screen.getByPlaceholderText("搜索或输入标签名"), "{enter}");
+
+    expect(onCreateItem).toHaveBeenCalledWith("ee");
+  });
+
+  it("does not create a duplicate organization item from Enter", async () => {
+    const onCreateItem = vi.fn();
+    renderPage({ query: "视频", onCreateItem });
+
+    await userEvent.type(screen.getByPlaceholderText("搜索或输入标签名"), "{enter}");
+
+    expect(onCreateItem).not.toHaveBeenCalled();
   });
 
   it("uses compact topic and tag popovers from the cat dock", async () => {

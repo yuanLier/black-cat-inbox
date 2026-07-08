@@ -149,7 +149,7 @@ describe("NotesLayout", () => {
     expect(onSelectTag).toHaveBeenCalledWith("tag-video");
 
     await userEvent.click(screen.getByRole("button", { name: "新建标签" }));
-    expect(onCreateItem).toHaveBeenCalledWith("");
+    expect(onCreateItem).not.toHaveBeenCalled();
 
     await userEvent.click(screen.getByRole("button", { name: "管理标签" }));
     expect(onManage).toHaveBeenCalledOnce();
@@ -211,7 +211,7 @@ describe("NotesLayout", () => {
     expect(screen.getByText("按主题归置纸条")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "未归类 · 4 张纸条" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "整理这张纸条" })).toBeInTheDocument();
-    expect(screen.queryByText("完整原文和本地状态")).not.toBeInTheDocument();
+    expect(screen.queryByText("完整原文与状态")).not.toBeInTheDocument();
     expect(screen.queryByText("创建时间")).not.toBeInTheDocument();
 
     await userEvent.type(screen.getByPlaceholderText("搜索或输入主题名"), "产");

@@ -677,6 +677,7 @@ describe("MainInboxApp", () => {
     await userEvent.click(screen.getByRole("button", { name: "管理标签" }));
     expect(await screen.findByRole("dialog", { name: "标签管理弹窗" })).toBeInTheDocument();
 
+    await userEvent.click(screen.getByRole("button", { name: "重命名标签 视频" }));
     await userEvent.clear(screen.getByLabelText("标签名称 视频"));
     await userEvent.type(screen.getByLabelText("标签名称 视频"), "剪辑");
     await userEvent.click(screen.getByRole("button", { name: "重命名标签 视频" }));
@@ -725,6 +726,7 @@ describe("MainInboxApp", () => {
     await userEvent.click(screen.getByRole("button", { name: "管理主题" }));
     expect(await screen.findByRole("dialog", { name: "主题管理弹窗" })).toBeInTheDocument();
 
+    await userEvent.click(screen.getByRole("button", { name: "重命名主题 产品" }));
     await userEvent.clear(screen.getByLabelText("主题名称 产品"));
     await userEvent.type(screen.getByLabelText("主题名称 产品"), "项目");
     await userEvent.click(screen.getByRole("button", { name: "重命名主题 产品" }));

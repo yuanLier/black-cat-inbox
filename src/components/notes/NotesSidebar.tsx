@@ -41,19 +41,19 @@ export function NotesSidebar({ activeView, counts, tagCount, topicCount, onFilte
 
       <div className="nav-section">
         <div className="nav-label">整理</div>
-        <button className="filter-btn" data-active={activeView === "tags"} type="button" onClick={onOpenTagWorkbench}>
-          <span>
-            <Icon name="tag" />
-            标签
-          </span>
-          <span className="count">{tagCount}</span>
-        </button>
         <button className="filter-btn" data-active={activeView === "topics"} type="button" onClick={onOpenTopicWorkbench}>
           <span>
             <Icon name="archive" />
             主题
           </span>
           <span className="count">{topicCount}</span>
+        </button>
+        <button className="filter-btn" data-active={activeView === "tags"} type="button" onClick={onOpenTagWorkbench}>
+          <span>
+            <Icon name="tag" />
+            标签
+          </span>
+          <span className="count">{tagCount}</span>
         </button>
         {futureItems.map((item) => (
           <button key={item} className="filter-btn future" type="button" disabled>

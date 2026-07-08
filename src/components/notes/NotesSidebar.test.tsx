@@ -44,6 +44,10 @@ describe("NotesSidebar", () => {
     expect(screen.getByText("7")).toBeDefined();
     expect(screen.getAllByText("2").length).toBe(2);
     expect(screen.getByText("4")).toBeDefined();
+
+    const topicBtn = screen.getByText("主题").closest("button")!;
+    const tagBtn = screen.getByText("标签").closest("button")!;
+    expect(Boolean(topicBtn.compareDocumentPosition(tagBtn) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
   });
 
   it("marks the active filter", () => {

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ComponentProps } from "react";
 import { NoteDetail } from "./NoteDetail";
@@ -75,17 +75,22 @@ describe("NoteDetail", () => {
     expect(screen.getByText("快速喂猫猫")).toBeDefined();
     expect(screen.getByText("视频")).toBeDefined();
     expect(screen.getAllByText("项目").length).toBeGreaterThan(0);
-    expect(screen.getByRole("button", { name: "编辑原文" })).toBeDefined();
+    expect(screen.getByText("完整原文与状态")).toBeDefined();
+    expect(screen.getByRole("button", { name: "编辑" })).toBeDefined();
     expect(screen.getByRole("button", { name: "收藏" })).toBeDefined();
     expect(screen.getByRole("button", { name: "复制" })).toBeDefined();
     expect(screen.getByRole("button", { name: "删除" })).toBeDefined();
+
+    const meta = screen.getByText("创建时间").closest(".meta-grid")!;
+    const organization = screen.getByLabelText("整理信息");
+    expect(Boolean(meta.compareDocumentPosition(organization) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
   });
 
   it("edits raw text", async () => {
     const onUpdateText = vi.fn();
     renderDetail(normalNote, { onUpdateText });
 
-    await userEvent.click(screen.getByRole("button", { name: "编辑原文" }));
+    await userEvent.click(screen.getByRole("button", { name: "编辑" }));
     await userEvent.clear(screen.getByLabelText("编辑纸条原文"));
     await userEvent.type(screen.getByLabelText("编辑纸条原文"), "新的原文");
     await userEvent.click(screen.getByRole("button", { name: "保存原文" }));
@@ -98,7 +103,8 @@ describe("NoteDetail", () => {
     const onRemoveTag = vi.fn();
     renderDetail(normalNote, { onAddTag, onRemoveTag });
 
-    await userEvent.selectOptions(screen.getByLabelText("添加标签"), "tag-2");
+    await userEvent.click(screen.getByRole("button", { name: "+ 添加标签" }));
+    await userEvent.click(within(screen.getByRole("dialog", { name: "添加标签" })).getByRole("button", { name: "剪辑 0 张" }));
     await userEvent.click(screen.getByRole("button", { name: "移除标签 视频" }));
 
     expect(onAddTag).toHaveBeenCalledWith(normalNote, "tag-2");
@@ -110,10 +116,15 @@ describe("NoteDetail", () => {
     const onCreateAndSetTopic = vi.fn();
     renderDetail(normalNote, { onCreateAndAddTag, onCreateAndSetTopic });
 
-    await userEvent.type(screen.getByLabelText("新标签名"), "待看");
-    await userEvent.click(screen.getByRole("button", { name: "新建标签" }));
-    await userEvent.type(screen.getByLabelText("新主题名"), "作品");
-    await userEvent.click(screen.getByRole("button", { name: "新建主题" }));
+    await userEvent.click(screen.getByRole("button", { name: "+ 添加标签" }));
+    const tagDialog = screen.getByRole("dialog", { name: "添加标签" });
+    await userEvent.type(within(tagDialog).getByLabelText("搜索或输入标签名"), "待看");
+    await userEvent.click(within(tagDialog).getByRole("button", { name: "+ 创建标签「待看」" }));
+
+    await userEvent.click(screen.getByRole("button", { name: "选择主题" }));
+    const topicDialog = screen.getByRole("dialog", { name: "选择主题" });
+    await userEvent.type(within(topicDialog).getByLabelText("搜索或输入主题名"), "作品");
+    await userEvent.click(within(topicDialog).getByRole("button", { name: "+ 创建主题「作品」" }));
 
     expect(onCreateAndAddTag).toHaveBeenCalledWith(normalNote, "待看");
     expect(onCreateAndSetTopic).toHaveBeenCalledWith(normalNote, "作品");
@@ -123,8 +134,10 @@ describe("NoteDetail", () => {
     const onSetTopic = vi.fn();
     renderDetail(normalNote, { onSetTopic });
 
-    await userEvent.selectOptions(screen.getByLabelText("选择主题"), "topic-2");
-    await userEvent.selectOptions(screen.getByLabelText("选择主题"), "");
+    await userEvent.click(screen.getByRole("button", { name: "选择主题" }));
+    await userEvent.click(within(screen.getByRole("dialog", { name: "选择主题" })).getByRole("button", { name: "灵感" }));
+    await userEvent.click(screen.getByRole("button", { name: "选择主题" }));
+    await userEvent.click(within(screen.getByRole("dialog", { name: "选择主题" })).getByRole("button", { name: "未归类" }));
 
     expect(onSetTopic).toHaveBeenNthCalledWith(1, normalNote, "topic-2");
     expect(onSetTopic).toHaveBeenNthCalledWith(2, normalNote, null);
@@ -145,10 +158,9 @@ describe("NoteDetail", () => {
     expect(screen.getByRole("button", { name: "恢复" })).toBeDefined();
     expect(screen.getByRole("button", { name: "复制" })).toBeDefined();
     expect(screen.getByRole("button", { name: "清空回收站" })).toBeDefined();
-    expect(screen.queryByRole("button", { name: "编辑原文" })).toBeNull();
-    expect(screen.getByLabelText("添加标签")).toBeDisabled();
-    expect(screen.getByLabelText("选择主题")).toBeDisabled();
-    expect(screen.getByLabelText("新标签名")).toBeDisabled();
-    expect(screen.getByLabelText("新主题名")).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "编辑" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "+ 添加标签" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "选择主题" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "移除标签 视频" })).toBeNull();
   });
 });

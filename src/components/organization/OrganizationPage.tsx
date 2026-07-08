@@ -137,6 +137,14 @@ export function OrganizationIndexPane({
     return normalized ? items.filter((item) => item.name.toLowerCase().includes(normalized)) : items;
   }, [cleanQuery, items]);
   const showVirtualItem = !cleanQuery || virtualLabel.toLowerCase().includes(cleanQuery.toLowerCase());
+  const canCreateItem = Boolean(cleanQuery)
+    && normalizeOrganizationName(virtualLabel) !== normalizeOrganizationName(cleanQuery)
+    && !items.some((item) => normalizeOrganizationName(item.name) === normalizeOrganizationName(cleanQuery));
+
+  function createItemFromQuery() {
+    if (!canCreateItem) return;
+    onCreateItem(cleanQuery);
+  }
 
   return (
     <section className="pane organization-index-pane" aria-label={kind === "tags" ? "标签整理工作台" : "主题整理工作台"}>
@@ -157,9 +165,12 @@ export function OrganizationIndexPane({
             autoComplete="off"
             value={query}
             onChange={(event) => onQueryChange(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") createItemFromQuery();
+            }}
           />
         </label>
-        <Button onClick={() => onCreateItem(cleanQuery)}>{createLabel}</Button>
+        <Button onClick={createItemFromQuery} disabled={!canCreateItem}>{createLabel}</Button>
         <Button onClick={onManage}>{manageLabel}</Button>
       </div>
 

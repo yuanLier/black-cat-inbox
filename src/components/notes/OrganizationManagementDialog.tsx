@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
+import type { CSSProperties } from "react";
 import type { OrganizationItemWithCount } from "../../modules/organization/organizationApi";
-import { Button } from "../ui/Button";
 
 type OrganizationKind = "tags" | "topics";
 
@@ -26,6 +26,10 @@ const KIND_COPY: Record<OrganizationKind, {
   selectPrefix: string;
   deleteOnePrefix: string;
   deleteLabel: string;
+  allFilter: string;
+  emptyFilter: string;
+  emptyAction: string;
+  subtitle: string;
 }> = {
   tags: {
     title: "管理标签",
@@ -39,6 +43,10 @@ const KIND_COPY: Record<OrganizationKind, {
     selectPrefix: "选择标签",
     deleteOnePrefix: "删除标签",
     deleteLabel: "删除选中标签",
+    allFilter: "全部标签",
+    emptyFilter: "空标签",
+    emptyAction: "清理空标签",
+    subtitle: "搜索、筛选、重命名或清理低频标签。",
   },
   topics: {
     title: "管理主题",
@@ -52,12 +60,17 @@ const KIND_COPY: Record<OrganizationKind, {
     selectPrefix: "选择主题",
     deleteOnePrefix: "删除主题",
     deleteLabel: "删除选中主题",
+    allFilter: "全部主题",
+    emptyFilter: "空主题",
+    emptyAction: "清理空主题",
+    subtitle: "搜索、筛选、重命名或清理低频主题。",
   },
 };
 
 export function OrganizationManagementDialog({ open, kind, items, busy, onClose, onRename, onDelete }: OrganizationManagementDialogProps) {
   const copy = KIND_COPY[kind];
   const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [query, setQuery] = useState("");
   const [emptyOnly, setEmptyOnly] = useState(false);
@@ -70,15 +83,21 @@ export function OrganizationManagementDialog({ open, kind, items, busy, onClose,
       return matchesQuery && matchesEmptyOnly;
     });
   }, [emptyOnly, items, query]);
-  const emptyItemIds = useMemo(() => items.filter((item) => item.noteCount === 0).map((item) => item.id), [items]);
-
   useEffect(() => {
     if (!open) return;
-    setDrafts(Object.fromEntries(items.map((item) => [item.id, item.name])));
+    setEditingId(null);
     setSelectedIds([]);
     setQuery("");
     setEmptyOnly(false);
-  }, [items, open, kind]);
+  }, [open, kind]);
+
+  useEffect(() => {
+    if (!open) return;
+    const itemIds = new Set(items.map((item) => item.id));
+    setDrafts(Object.fromEntries(items.map((item) => [item.id, item.name])));
+    setSelectedIds((current) => current.filter((id) => itemIds.has(id)));
+    setEditingId((current) => current && itemIds.has(current) ? current : null);
+  }, [items, open]);
 
   if (!open) return null;
 
@@ -98,26 +117,34 @@ export function OrganizationManagementDialog({ open, kind, items, busy, onClose,
     const nextName = drafts[item.id]?.trim() ?? "";
     if (!nextName || nextName === item.name) return;
     onRename(item.id, nextName);
+    setEditingId(null);
   }
 
   function cancelRename(item: OrganizationItemWithCount) {
     setDrafts((current) => ({ ...current, [item.id]: item.name }));
+    setEditingId(null);
   }
 
+  function closeDialog() {
+    if (!busy) onClose();
+  }
+
+  const visibleEmptyIds = visibleItems.filter((item) => item.noteCount === 0).map((item) => item.id);
+
   return (
-    <div className="modal-backdrop show" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && !busy && onClose()}>
+    <div className="modal-backdrop show" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && closeDialog()}>
       <section className="management-dialog" role="dialog" aria-modal="true" aria-label={copy.ariaLabel}>
         <div className="management-head">
           <div>
             <h2>{copy.title}</h2>
-            <p>{items.length} 个{copy.itemLabel}</p>
+            <p>{copy.subtitle}</p>
           </div>
-          <button className="dialog-close" type="button" aria-label="关闭管理弹窗" onClick={onClose} disabled={busy}>×</button>
+          <button className="dialog-close" type="button" aria-label="关闭管理弹窗" onClick={closeDialog} disabled={busy}>×</button>
         </div>
 
         {items.length ? (
           <>
-            <div className="management-filterbar">
+            <div className="management-controls">
               <label className="management-search">
                 <input
                   type="text"
@@ -127,30 +154,38 @@ export function OrganizationManagementDialog({ open, kind, items, busy, onClose,
                   disabled={busy}
                 />
               </label>
-              <label className="management-empty-toggle">
-                <input
-                  type="checkbox"
-                  checked={emptyOnly}
-                  onChange={(event) => setEmptyOnly(event.target.checked)}
-                  disabled={busy}
-                />
-                只看空项
-              </label>
+              <div className="management-filter-tabs" role="group" aria-label={`${copy.itemLabel}筛选`}>
+                <button type="button" data-active={!emptyOnly} onClick={() => setEmptyOnly(false)} disabled={busy}>{copy.allFilter}</button>
+                <button type="button" data-active={emptyOnly} onClick={() => setEmptyOnly(true)} disabled={busy}>{copy.emptyFilter}</button>
+              </div>
             </div>
 
-            <div className="management-toolbar">
-              <Button variant="ghost" onClick={selectAll} disabled={busy || visibleItems.length === 0 || selectedIds.length === visibleItems.length}>全选</Button>
-              <Button variant="ghost" onClick={clearSelection} disabled={busy || selectedIds.length === 0}>清除选择</Button>
-              <Button onClick={() => onDelete(emptyItemIds)} disabled={busy || emptyItemIds.length === 0}>清理空项</Button>
-              <Button variant="danger" onClick={() => onDelete(selectedIds)} disabled={busy || selectedIds.length === 0}>
-                {busy ? "处理中…" : copy.deleteLabel}
-              </Button>
-            </div>
+            {visibleEmptyIds.length ? (
+              <div className="management-summary">
+                <span>发现 {visibleEmptyIds.length} 个空{copy.itemLabel}</span>
+                <button className="management-danger-outline" type="button" onClick={() => onDelete(visibleEmptyIds)} disabled={busy}>{copy.emptyAction}</button>
+              </div>
+            ) : null}
+
+            {selectedIds.length ? (
+              <div className="management-selectionbar">
+                <strong>已选择 {selectedIds.length} 个{copy.itemLabel}</strong>
+                <div>
+                  <button className="management-danger-outline" type="button" onClick={() => onDelete(selectedIds)} disabled={busy}>{busy ? "处理中…" : copy.deleteLabel}</button>
+                  <button className="management-soft-button" type="button" onClick={clearSelection} disabled={busy}>取消</button>
+                </div>
+              </div>
+            ) : (
+              <div className="management-quietbar">
+                <button type="button" onClick={selectAll} disabled={busy || visibleItems.length === 0}>全选</button>
+              </div>
+            )}
 
             <div className="management-list">
               {visibleItems.length ? visibleItems.map((item) => {
                 const draft = drafts[item.id] ?? item.name;
                 const checked = selectedSet.has(item.id);
+                const editing = editingId === item.id;
                 return (
                   <div className="management-row" key={item.id}>
                     <label className="management-check">
@@ -162,22 +197,36 @@ export function OrganizationManagementDialog({ open, kind, items, busy, onClose,
                         aria-label={`${copy.selectPrefix} ${item.name}`}
                       />
                     </label>
-                    <input
-                      aria-label={`${copy.itemLabel}名称 ${item.name}`}
-                      value={draft}
-                      onChange={(event) => setDrafts((current) => ({ ...current, [item.id]: event.target.value }))}
-                      disabled={busy}
-                    />
+                    <span className="management-name">
+                      <i className="color-dot" style={{ "--dot-color": colorForName(item.name) } as CSSProperties} aria-hidden="true" />
+                      {editing ? (
+                        <input
+                          autoFocus
+                          aria-label={`${copy.itemLabel}名称 ${item.name}`}
+                          value={draft}
+                          onChange={(event) => setDrafts((current) => ({ ...current, [item.id]: event.target.value }))}
+                          onKeyDown={(event) => {
+                            if (event.key === "Enter") submitRename(item);
+                            if (event.key === "Escape") cancelRename(item);
+                          }}
+                          disabled={busy}
+                        />
+                      ) : (
+                        <span>{item.name}</span>
+                      )}
+                    </span>
                     <span className="management-count">{item.noteCount} 张</span>
-                    <Button onClick={() => submitRename(item)} disabled={busy || !draft.trim() || draft.trim() === item.name}>
-                      {copy.renamePrefix} {item.name}
-                    </Button>
-                    <Button variant="ghost" onClick={() => cancelRename(item)} disabled={busy || draft === item.name}>
-                      {copy.cancelRenamePrefix} {item.name}
-                    </Button>
-                    <Button variant="danger" onClick={() => onDelete([item.id])} disabled={busy}>
-                      {copy.deleteOnePrefix} {item.name}
-                    </Button>
+                    {editing ? (
+                      <>
+                        <button className="management-row-action" type="button" onClick={() => submitRename(item)} disabled={busy || !draft.trim() || draft.trim() === item.name} aria-label={`${copy.renamePrefix} ${item.name}`}>保存</button>
+                        <button className="management-row-action muted" type="button" onClick={() => cancelRename(item)} disabled={busy} aria-label={`${copy.cancelRenamePrefix} ${item.name}`}>取消</button>
+                      </>
+                    ) : (
+                      <>
+                        <button className="management-row-action" type="button" onClick={() => setEditingId(item.id)} disabled={busy} aria-label={`${copy.renamePrefix} ${item.name}`}>重命名</button>
+                        <button className="management-row-action danger" type="button" onClick={() => onDelete([item.id])} disabled={busy} aria-label={`${copy.deleteOnePrefix} ${item.name}`}>删除</button>
+                      </>
+                    )}
                   </div>
                 );
               }) : <div className="management-empty">{copy.noMatchTitle}</div>}
@@ -189,4 +238,13 @@ export function OrganizationManagementDialog({ open, kind, items, busy, onClose,
       </section>
     </div>
   );
+}
+
+function colorForName(name: string) {
+  const palette = ["#13a98d", "#e3a22a", "#8f9692", "#d88933", "#6f9ec8", "#c6769d", "#7e9d5b", "#a58d59"];
+  let hash = 0;
+  for (const char of name) {
+    hash = (hash * 31 + char.charCodeAt(0)) % palette.length;
+  }
+  return palette[hash];
 }
