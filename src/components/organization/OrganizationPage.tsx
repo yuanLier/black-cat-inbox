@@ -338,26 +338,69 @@ type TopicPickerPopoverProps = {
 };
 
 export function TopicPickerPopover({ note, topics, onSetTopic, onCreateAndSetTopic }: TopicPickerPopoverProps) {
-  const [newTopicName, setNewTopicName] = useState("");
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const cleanQuery = query.trim();
+  const normalizedQuery = normalizeOrganizationName(cleanQuery);
+  const visibleTopics = useMemo(() => {
+    const allTopics = [{ id: "", name: "未归类", noteCount: 0 }, ...topics];
+    if (!normalizedQuery) return allTopics;
+    return allTopics.filter((topic) => normalizeOrganizationName(topic.name).includes(normalizedQuery));
+  }, [normalizedQuery, topics]);
+  const canCreate = Boolean(cleanQuery) && !topics.some((topic) => normalizeOrganizationName(topic.name) === normalizedQuery) && normalizeOrganizationName("未归类") !== normalizedQuery;
 
   function createTopic() {
-    if (!newTopicName.trim()) return;
-    onCreateAndSetTopic(note, newTopicName);
-    setNewTopicName("");
+    if (!canCreate) return;
+    onCreateAndSetTopic(note, cleanQuery);
+    setQuery("");
+    setOpen(false);
+  }
+
+  function selectTopic(topicId: string | null) {
+    onSetTopic(note, topicId);
+    setQuery("");
+    setOpen(false);
   }
 
   return (
     <div className="dock-org-row">
       <span className="dock-org-label">主题</span>
-      <div className="dock-org-control">
-        <select aria-label="选择主题" value={note.topic?.id ?? ""} onChange={(event) => onSetTopic(note, event.target.value || null)}>
-          <option value="">未归类</option>
-          {topics.map((topic) => (
-            <option key={topic.id} value={topic.id}>{topic.name}</option>
-          ))}
-        </select>
-        <input aria-label="新主题名" value={newTopicName} placeholder="新主题名" maxLength={24} onChange={(event) => setNewTopicName(event.target.value)} />
-        <Button onClick={createTopic} disabled={!newTopicName.trim()}>新建主题</Button>
+      <div className="dock-picker-wrap">
+        <button className="dock-topic-chip" type="button" aria-expanded={open} aria-label="选择主题" onClick={() => setOpen((current) => !current)}>
+          {note.topic?.name ?? "未归类"}
+          <span aria-hidden="true">⌄</span>
+        </button>
+        {open ? (
+          <div className="dock-popover dock-topic-popover" role="dialog" aria-label="选择主题">
+            <input
+              autoFocus
+              aria-label="搜索或输入主题名"
+              placeholder="搜索或输入主题名"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" && canCreate) createTopic();
+              }}
+            />
+            <div className="dock-popover-list">
+              {visibleTopics.map((topic) => {
+                const selected = (note.topic?.id ?? "") === topic.id;
+                return (
+                  <button key={topic.id || "unclassified"} className="dock-popover-row" type="button" data-active={selected} onClick={() => selectTopic(topic.id || null)}>
+                    <span>{topic.name}</span>
+                    {selected ? <span className="dock-popover-status">当前</span> : null}
+                  </button>
+                );
+              })}
+              {canCreate ? (
+                <button className="dock-popover-row dock-create-row" type="button" onClick={createTopic}>
+                  + 创建主题「{cleanQuery}」
+                </button>
+              ) : null}
+              {!visibleTopics.length && !canCreate ? <p className="dock-popover-empty">没有匹配主题。</p> : null}
+            </div>
+          </div>
+        ) : null}
       </div>
     </div>
   );
@@ -372,15 +415,29 @@ type TagPickerPopoverProps = {
 };
 
 export function TagPickerPopover({ note, tags, onAddTag, onRemoveTag, onCreateAndAddTag }: TagPickerPopoverProps) {
-  const [newTagName, setNewTagName] = useState("");
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
   const currentTagIds = useMemo(() => new Set((note.tags ?? []).map((tag) => tag.id)), [note.tags]);
-  const availableTags = tags.filter((tag) => !currentTagIds.has(tag.id));
   const atLimit = (note.tags ?? []).length >= 6;
+  const cleanQuery = query.trim();
+  const normalizedQuery = normalizeOrganizationName(cleanQuery);
+  const visibleTags = useMemo(() => {
+    if (!normalizedQuery) return tags;
+    return tags.filter((tag) => normalizeOrganizationName(tag.name).includes(normalizedQuery));
+  }, [normalizedQuery, tags]);
+  const canCreate = Boolean(cleanQuery) && !atLimit && !tags.some((tag) => normalizeOrganizationName(tag.name) === normalizedQuery);
 
   function createTag() {
-    if (!newTagName.trim() || atLimit) return;
-    onCreateAndAddTag(note, newTagName);
-    setNewTagName("");
+    if (!canCreate) return;
+    onCreateAndAddTag(note, cleanQuery);
+    setQuery("");
+    setOpen(false);
+  }
+
+  function addTag(tagId: string) {
+    onAddTag(note, tagId);
+    setQuery("");
+    setOpen(false);
   }
 
   return (
@@ -394,27 +451,54 @@ export function TagPickerPopover({ note, tags, onAddTag, onRemoveTag, onCreateAn
               <button type="button" aria-label={`移除标签 ${tag.name}`} onClick={() => onRemoveTag(note, tag.id)}>×</button>
             </span>
           )) : <span className="dock-empty-chip">未打标</span>}
-        </div>
-        <div className="dock-org-control">
-          <select
-            aria-label="添加标签"
-            value=""
-            disabled={atLimit || availableTags.length === 0}
-            onChange={(event) => {
-              if (event.target.value) onAddTag(note, event.target.value);
-            }}
-          >
-            <option value="">{atLimit ? "最多 6 个标签" : "+ 添加标签"}</option>
-            {availableTags.map((tag) => (
-              <option key={tag.id} value={tag.id}>{tag.name}</option>
-            ))}
-          </select>
-          <input aria-label="新标签名" value={newTagName} placeholder="新标签名" maxLength={24} disabled={atLimit} onChange={(event) => setNewTagName(event.target.value)} />
-          <Button onClick={createTag} disabled={atLimit || !newTagName.trim()}>+ 添加标签</Button>
+          {atLimit ? (
+            <span className="dock-limit-chip">最多 6 个标签</span>
+          ) : (
+            <div className="dock-picker-wrap">
+              <button className="dock-add-tag" type="button" aria-expanded={open} onClick={() => setOpen((current) => !current)}>
+                + 添加标签
+              </button>
+              {open ? (
+                <div className="dock-popover dock-tag-popover" role="dialog" aria-label="添加标签">
+                  <input
+                    autoFocus
+                    aria-label="搜索或输入标签名"
+                    placeholder="搜索或输入标签名"
+                    value={query}
+                    onChange={(event) => setQuery(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter" && canCreate) createTag();
+                    }}
+                  />
+                  <div className="dock-popover-list">
+                    {visibleTags.map((tag) => {
+                      const added = currentTagIds.has(tag.id);
+                      return (
+                        <button key={tag.id} className="dock-popover-row" type="button" disabled={added} onClick={() => addTag(tag.id)}>
+                          <span>{tag.name}</span>
+                          <span className="dock-popover-status">{added ? "已添加" : `${tag.noteCount} 张`}</span>
+                        </button>
+                      );
+                    })}
+                    {canCreate ? (
+                      <button className="dock-popover-row dock-create-row" type="button" onClick={createTag}>
+                        + 创建标签「{cleanQuery}」
+                      </button>
+                    ) : null}
+                    {!visibleTags.length && !canCreate ? <p className="dock-popover-empty">没有匹配标签。</p> : null}
+                  </div>
+                </div>
+              ) : null}
+            </div>
+          )}
         </div>
       </div>
     </div>
   );
+}
+
+function normalizeOrganizationName(value: string) {
+  return value.trim().replace(/\s+/g, "").toLowerCase();
 }
 
 function colorForName(name: string) {

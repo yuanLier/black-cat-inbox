@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { Note } from "../../modules/notes/noteTypes";
@@ -91,18 +91,61 @@ describe("OrganizationPage", () => {
     expect(onSelectNote).toHaveBeenCalledWith(note);
   });
 
-  it("edits topic and tags from the cat dock", async () => {
+  it("uses compact topic and tag popovers from the cat dock", async () => {
     const onSetTopic = vi.fn();
     const onAddTag = vi.fn();
     const onRemoveTag = vi.fn();
-    renderPage({ onSetTopic, onAddTag, onRemoveTag });
+    const onCreateAndSetTopic = vi.fn();
+    const onCreateAndAddTag = vi.fn();
+    renderPage({ onSetTopic, onAddTag, onRemoveTag, onCreateAndSetTopic, onCreateAndAddTag });
 
-    await userEvent.selectOptions(screen.getByLabelText("选择主题"), "topic-video");
-    await userEvent.selectOptions(screen.getByLabelText("添加标签"), "tag-script");
-    await userEvent.click(screen.getByRole("button", { name: "移除标签 视频" }));
+    expect(screen.queryByLabelText("新主题名")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("新标签名")).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "选择主题" }));
+    const topicDialog = screen.getByRole("dialog", { name: "选择主题" });
+    expect(within(topicDialog).getByLabelText("搜索或输入主题名")).toBeInTheDocument();
+    expect(within(topicDialog).getByRole("button", { name: "小视频创作 当前" })).toBeInTheDocument();
+
+    await userEvent.type(within(topicDialog).getByLabelText("搜索或输入主题名"), "new idea");
+    await userEvent.click(within(topicDialog).getByRole("button", { name: "+ 创建主题「new idea」" }));
+
+    expect(onCreateAndSetTopic).toHaveBeenCalledWith(note, "new idea");
+
+    await userEvent.click(screen.getByRole("button", { name: "选择主题" }));
+    const reopenedTopicDialog = screen.getByRole("dialog", { name: "选择主题" });
+    await userEvent.type(within(reopenedTopicDialog).getByLabelText("搜索或输入主题名"), "小");
+    await userEvent.click(within(reopenedTopicDialog).getByRole("button", { name: "小视频创作 当前" }));
 
     expect(onSetTopic).toHaveBeenCalledWith(note, "topic-video");
+
+    await userEvent.click(screen.getByRole("button", { name: "+ 添加标签" }));
+    const tagDialog = screen.getByRole("dialog", { name: "添加标签" });
+    expect(within(tagDialog).getByLabelText("搜索或输入标签名")).toBeInTheDocument();
+    expect(within(tagDialog).getByRole("button", { name: "视频 已添加" })).toBeDisabled();
+    await userEvent.click(within(tagDialog).getByRole("button", { name: "脚本 1 张" }));
     expect(onAddTag).toHaveBeenCalledWith(note, "tag-script");
+
+    await userEvent.click(screen.getByRole("button", { name: "+ 添加标签" }));
+    const createTagDialog = screen.getByRole("dialog", { name: "添加标签" });
+    await userEvent.type(within(createTagDialog).getByLabelText("搜索或输入标签名"), "A");
+    await userEvent.click(within(createTagDialog).getByRole("button", { name: "+ 创建标签「A」" }));
+    expect(onCreateAndAddTag).toHaveBeenCalledWith(note, "A");
+
+    await userEvent.click(screen.getByRole("button", { name: "移除标签 视频" }));
+
     expect(onRemoveTag).toHaveBeenCalledWith(note, "tag-video");
+  });
+
+  it("replaces the add tag affordance with the six tag limit chip", () => {
+    const fullNote: Note = {
+      ...note,
+      tags: Array.from({ length: 6 }, (_, index) => ({ id: `tag-${index}`, name: `标签${index + 1}` })),
+    };
+
+    renderPage({ selectedNote: fullNote });
+
+    expect(screen.getByText("最多 6 个标签")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "+ 添加标签" })).not.toBeInTheDocument();
   });
 });

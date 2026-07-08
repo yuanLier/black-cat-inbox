@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { NotesLayout } from "./NotesLayout";
 import type { Note, NoteFilter } from "../../modules/notes/noteTypes";
@@ -226,7 +226,8 @@ describe("NotesLayout", () => {
     await userEvent.click(screen.getByRole("button", { name: "管理主题" }));
     expect(onManage).toHaveBeenCalledOnce();
 
-    await userEvent.selectOptions(screen.getByLabelText("选择主题"), "topic-product");
+    await userEvent.click(screen.getByRole("button", { name: "选择主题" }));
+    await userEvent.click(within(screen.getByRole("dialog", { name: "选择主题" })).getByRole("button", { name: "产品" }));
     expect(onSetTopic).toHaveBeenCalledWith(baseNote, "topic-product");
 
     await userEvent.click(screen.getByRole("button", { name: "移除标签 视频" }));
