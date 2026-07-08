@@ -215,18 +215,22 @@ export function OrganizationManagementDialog({ open, kind, items, busy, onClose,
                         <span>{item.name}</span>
                       )}
                     </span>
-                    <span className="management-count">{item.noteCount} 张</span>
-                    {editing ? (
-                      <>
-                        <button className="management-row-action" type="button" onClick={() => submitRename(item)} disabled={busy || !draft.trim() || draft.trim() === item.name} aria-label={`${copy.renamePrefix} ${item.name}`}>保存</button>
-                        <button className="management-row-action muted" type="button" onClick={() => cancelRename(item)} disabled={busy} aria-label={`${copy.cancelRenamePrefix} ${item.name}`}>取消</button>
-                      </>
-                    ) : (
-                      <>
-                        <button className="management-row-action" type="button" onClick={() => setEditingId(item.id)} disabled={busy} aria-label={`${copy.renamePrefix} ${item.name}`}>重命名</button>
-                        <button className="management-row-action danger" type="button" onClick={() => onDelete([item.id])} disabled={busy} aria-label={`${copy.deleteOnePrefix} ${item.name}`}>删除</button>
-                      </>
-                    )}
+                    <div className="management-row-meta">
+                      <span className="management-count">{item.noteCount} 张</span>
+                      <div className="management-row-actions">
+                        {editing ? (
+                          <>
+                            <button className="management-row-action" type="button" onClick={() => submitRename(item)} disabled={busy || !draft.trim() || draft.trim() === item.name} aria-label={`${copy.renamePrefix} ${item.name}`}>保存</button>
+                            <button className="management-row-action muted" type="button" onClick={() => cancelRename(item)} disabled={busy} aria-label={`${copy.cancelRenamePrefix} ${item.name}`}>取消</button>
+                          </>
+                        ) : (
+                          <>
+                            <button className="management-row-action" type="button" onClick={() => setEditingId(item.id)} disabled={busy} aria-label={`${copy.renamePrefix} ${item.name}`}>重命名</button>
+                            <button className="management-row-action danger" type="button" onClick={() => onDelete([item.id])} disabled={busy} aria-label={`${copy.deleteOnePrefix} ${item.name}`}>删除</button>
+                          </>
+                        )}
+                      </div>
+                    </div>
                   </div>
                 );
               }) : <div className="management-empty">{copy.noMatchTitle}</div>}

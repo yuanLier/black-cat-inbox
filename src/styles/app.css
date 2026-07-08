@@ -770,8 +770,12 @@ h1, h2, h3, h4, p {
 
 .dock-popover-list {
   margin-top: 8px;
+  max-height: 324px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   display: grid;
   gap: 2px;
+  padding-right: 2px;
 }
 
 .dock-popover-row {
@@ -1413,7 +1417,7 @@ h1, h2, h3, h4, p {
 
 .management-row {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto 44px 32px;
+  grid-template-columns: auto minmax(0, 1fr) minmax(156px, auto);
   gap: var(--space-3);
   align-items: center;
   border: 0;
@@ -1468,6 +1472,22 @@ h1, h2, h3, h4, p {
   color: var(--meta);
   font-size: var(--text-xs);
   white-space: nowrap;
+}
+
+.management-row-meta {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-4);
+}
+
+.management-row-actions {
+  min-width: 78px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-3);
 }
 
 .management-row-action {
