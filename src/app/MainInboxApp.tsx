@@ -387,6 +387,42 @@ export function MainInboxApp() {
     await refreshAfterNoteMutation(note.id);
   }
 
+  async function handleCreateOrganizationItem(kind: "tags" | "topics", name: string) {
+    const cleanName = name.trim();
+    if (!cleanName) {
+      flashToast(kind === "tags" ? "先输入标签名" : "先输入主题名");
+      return;
+    }
+
+    try {
+      if (kind === "tags") {
+        const existing = tags.find((tag) => normalizeOrganizationName(tag.name) === normalizeOrganizationName(cleanName));
+        const tag = existing ?? await createTag(cleanName);
+        setSelectedTagId(tag.id);
+        setTagQuery("");
+        const nextNotes = await listNotesByTag(tag.id);
+        setSearchResults(null);
+        setNotes(nextNotes);
+        keepPreferredSelection(nextNotes, { keepMissingPreferred: false });
+        flashToast(existing ? "已使用已有标签" : "标签已创建");
+      } else {
+        const existing = topics.find((topic) => normalizeOrganizationName(topic.name) === normalizeOrganizationName(cleanName));
+        const topic = existing ?? await createTopic(cleanName);
+        setSelectedTopicId(topic.id);
+        setTopicQuery("");
+        const nextNotes = await listNotesByTopic(topic.id);
+        setSearchResults(null);
+        setNotes(nextNotes);
+        keepPreferredSelection(nextNotes, { keepMissingPreferred: false });
+        flashToast(existing ? "已使用已有主题" : "主题已创建");
+      }
+      await refreshOrganization();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      flashToast(message || (kind === "tags" ? "创建标签失败了，再试一次吧。" : "创建主题失败了，再试一次吧。"));
+    }
+  }
+
   async function handleRenameOrganization(kind: "tags" | "topics", id: string, name: string) {
     setManagementBusy(true);
     try {
@@ -457,28 +493,48 @@ export function MainInboxApp() {
         counts={counts}
         listTitle={listTitle}
         listSubtitle={listSubtitle}
-        organizationWorkbench={activeView === "tags" && !query.trim() ? {
+        organizationPage={activeView === "tags" && !query.trim() ? {
           kind: "tags",
           query: tagQuery,
           selectedId: selectedTagId,
           virtualLabel: "未打标",
           virtualCount: untaggedCount,
-          searchPlaceholder: "搜索标签",
           items: tags,
+          notes,
+          selectedNote,
+          tags,
+          topics,
           onQueryChange: setTagQuery,
+          onCreateItem: (name) => void handleCreateOrganizationItem("tags", name),
           onSelectItem: setSelectedTagId,
           onManage: () => setManagementKind("tags"),
+          onSelectNote: setSelectedNote,
+          onAddTag: (note, tagId) => void handleAddTag(note, tagId),
+          onRemoveTag: (note, tagId) => void handleRemoveTag(note, tagId),
+          onCreateAndAddTag: (note, name) => void handleCreateAndAddTag(note, name),
+          onSetTopic: (note, topicId) => void handleSetTopic(note, topicId),
+          onCreateAndSetTopic: (note, name) => void handleCreateAndSetTopic(note, name),
         } : activeView === "topics" && !query.trim() ? {
           kind: "topics",
           query: topicQuery,
           selectedId: selectedTopicId,
           virtualLabel: "未归类",
           virtualCount: unclassifiedCount,
-          searchPlaceholder: "搜索主题",
           items: topics,
+          notes,
+          selectedNote,
+          tags,
+          topics,
           onQueryChange: setTopicQuery,
+          onCreateItem: (name) => void handleCreateOrganizationItem("topics", name),
           onSelectItem: setSelectedTopicId,
           onManage: () => setManagementKind("topics"),
+          onSelectNote: setSelectedNote,
+          onAddTag: (note, tagId) => void handleAddTag(note, tagId),
+          onRemoveTag: (note, tagId) => void handleRemoveTag(note, tagId),
+          onCreateAndAddTag: (note, name) => void handleCreateAndAddTag(note, name),
+          onSetTopic: (note, topicId) => void handleSetTopic(note, topicId),
+          onCreateAndSetTopic: (note, name) => void handleCreateAndSetTopic(note, name),
         } : null}
         onFilterChange={handleFilterChange}
         onOpenTagWorkbench={handleOpenTagWorkbench}

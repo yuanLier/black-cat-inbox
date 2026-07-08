@@ -1,6 +1,7 @@
 import type { Note, NoteFilter } from "../../modules/notes/noteTypes";
 import type { TagWithCount, TopicWithCount } from "../../modules/organization/organizationApi";
 import type { SearchResult } from "../../modules/search/searchTypes";
+import { OrganizationPage, type OrganizationPageProps } from "../organization/OrganizationPage";
 import { Button } from "../ui/Button";
 import { Icon } from "../ui/Icon";
 import { Kbd } from "../ui/Kbd";
@@ -8,19 +9,6 @@ import { NoteDetail } from "./NoteDetail";
 import { NotesList } from "./NotesList";
 import { NotesSidebar, type SidebarView } from "./NotesSidebar";
 import appIconUrl from "../../assets/petbox-app-icon.svg";
-
-type OrganizationWorkbenchState = {
-  kind: "tags" | "topics";
-  query: string;
-  selectedId: string | null;
-  virtualLabel: string;
-  virtualCount: number;
-  searchPlaceholder: string;
-  items: Array<{ id: string; name: string; noteCount: number; createdAt?: string; updatedAt?: string }>;
-  onQueryChange: (query: string) => void;
-  onSelectItem: (id: string | null) => void;
-  onManage: () => void;
-};
 
 type NotesLayoutProps = {
   activeView: SidebarView;
@@ -32,7 +20,7 @@ type NotesLayoutProps = {
   counts: Record<NoteFilter, number>;
   listTitle: string;
   listSubtitle: string;
-  organizationWorkbench: OrganizationWorkbenchState | null;
+  organizationPage: OrganizationPageProps | null;
   onFilterChange: (filter: NoteFilter) => void;
   onOpenTagWorkbench: () => void;
   onOpenTopicWorkbench: () => void;
@@ -56,9 +44,6 @@ type NotesLayoutProps = {
 };
 
 export function NotesLayout(props: NotesLayoutProps) {
-  const organizationWorkbench = props.organizationWorkbench ? <OrganizationWorkbenchPanel {...props.organizationWorkbench} /> : null;
-  const workbenchEmptyCopy = props.organizationWorkbench?.kind === "topics" ? TOPIC_WORKBENCH_EMPTY_COPY : TAG_WORKBENCH_EMPTY_COPY;
-
   return (
     <section className="mac-window">
       <div className="titlebar" aria-label="窗口栏" data-tauri-drag-region>
@@ -124,33 +109,37 @@ export function NotesLayout(props: NotesLayoutProps) {
             onOpenTagWorkbench={props.onOpenTagWorkbench}
             onOpenTopicWorkbench={props.onOpenTopicWorkbench}
           />
-          <NotesList
-            title={props.listTitle}
-            subtitle={props.listSubtitle}
-            notes={props.notes}
-            selectedId={props.selectedNote?.id ?? null}
-            searchResults={props.searchResults}
-            filter={props.filter}
-            headerAddon={organizationWorkbench}
-            emptyCopy={props.organizationWorkbench ? workbenchEmptyCopy : undefined}
-            onSelect={props.onSelectNote}
-          />
-          <NoteDetail
-            note={props.selectedNote}
-            onToggleFavorite={props.onToggleFavorite}
-            onCopy={props.onCopy}
-            onDelete={props.onDelete}
-            onRestore={props.onRestore}
-            onPurge={props.onPurge}
-            tags={props.tags}
-            topics={props.topics}
-            onUpdateText={props.onUpdateText}
-            onAddTag={props.onAddTag}
-            onRemoveTag={props.onRemoveTag}
-            onCreateAndAddTag={props.onCreateAndAddTag}
-            onSetTopic={props.onSetTopic}
-            onCreateAndSetTopic={props.onCreateAndSetTopic}
-          />
+          {props.organizationPage ? (
+            <OrganizationPage {...props.organizationPage} />
+          ) : (
+            <>
+              <NotesList
+                title={props.listTitle}
+                subtitle={props.listSubtitle}
+                notes={props.notes}
+                selectedId={props.selectedNote?.id ?? null}
+                searchResults={props.searchResults}
+                filter={props.filter}
+                onSelect={props.onSelectNote}
+              />
+              <NoteDetail
+                note={props.selectedNote}
+                onToggleFavorite={props.onToggleFavorite}
+                onCopy={props.onCopy}
+                onDelete={props.onDelete}
+                onRestore={props.onRestore}
+                onPurge={props.onPurge}
+                tags={props.tags}
+                topics={props.topics}
+                onUpdateText={props.onUpdateText}
+                onAddTag={props.onAddTag}
+                onRemoveTag={props.onRemoveTag}
+                onCreateAndAddTag={props.onCreateAndAddTag}
+                onSetTopic={props.onSetTopic}
+                onCreateAndSetTopic={props.onCreateAndSetTopic}
+              />
+            </>
+          )}
         </div>
 
         <div className="workspace-footer" aria-label="快捷键说明">
@@ -159,67 +148,5 @@ export function NotesLayout(props: NotesLayoutProps) {
         </div>
       </div>
     </section>
-  );
-}
-
-const TAG_WORKBENCH_EMPTY_COPY = {
-  title: "这里还没有纸条。",
-  description: "换一个标签，或者在右侧给纸条重新整理。"
-};
-
-const TOPIC_WORKBENCH_EMPTY_COPY = {
-  title: "这里还没有纸条。",
-  description: "换一个主题，或者在右侧给纸条重新整理。"
-};
-
-function OrganizationWorkbenchPanel({
-  kind,
-  query,
-  selectedId,
-  virtualLabel,
-  virtualCount,
-  searchPlaceholder,
-  items,
-  onQueryChange,
-  onSelectItem,
-  onManage,
-}: OrganizationWorkbenchState) {
-  const cleanQuery = query.trim().toLowerCase();
-  const showVirtualItem = !cleanQuery || virtualLabel.includes(cleanQuery);
-  const visibleItems = items.filter((item) => item.name.toLowerCase().includes(cleanQuery));
-
-  return (
-    <div className="tag-workbench" aria-label={kind === "tags" ? "标签工作台" : "主题工作台"}>
-      <div className="workbench-head">
-        <label className="workbench-search" htmlFor={`${kind}WorkbenchSearch`}>
-          <Icon name="search" />
-          <input
-            id={`${kind}WorkbenchSearch`}
-            type="text"
-            placeholder={searchPlaceholder}
-            autoComplete="off"
-            value={query}
-            onChange={(event) => onQueryChange(event.target.value)}
-          />
-        </label>
-        <Button aria-label={kind === "tags" ? "管理标签" : "管理主题"} onClick={onManage}>管理</Button>
-      </div>
-
-      <div className="workbench-items">
-        {showVirtualItem ? (
-          <button className="workbench-item" data-active={selectedId === null} type="button" onClick={() => onSelectItem(null)}>
-            <span>{virtualLabel}</span>
-            <span className="count">{virtualCount}</span>
-          </button>
-        ) : null}
-        {visibleItems.map((item) => (
-          <button key={item.id} className="workbench-item" data-active={selectedId === item.id} type="button" onClick={() => onSelectItem(item.id)}>
-            <span>{item.name}</span>
-            <span className="count">{item.noteCount}</span>
-          </button>
-        ))}
-        {!showVirtualItem && visibleItems.length === 0 ? <p className="workbench-empty">没有匹配的{kind === "tags" ? "标签" : "主题"}</p> : null}
-      </div>
-    </div>
   );
 }

@@ -119,7 +119,7 @@ vi.mock("../components/notes/NotesLayout", () => ({
     counts: Record<string, number>;
     listTitle: string;
     listSubtitle: string;
-    organizationWorkbench: {
+    organizationPage: {
       kind: "tags" | "topics";
       query: string;
       selectedId: string | null;
@@ -147,14 +147,14 @@ vi.mock("../components/notes/NotesLayout", () => ({
       <button onClick={() => props.onQueryChange("")}>清空搜索词</button>
       <button onClick={() => props.onFilterChange("favorite")}>切到收藏</button>
       <button onClick={() => props.onFilterChange("today")}>切到今天</button>
-      <button onClick={() => props.organizationWorkbench?.onSelectItem(null)}>选择未打标</button>
-      <button onClick={() => props.organizationWorkbench?.onSelectItem("tag-video")}>选择视频标签</button>
-      <button onClick={() => props.organizationWorkbench?.onQueryChange("视")}>输入标签搜索词</button>
-      <button onClick={() => props.organizationWorkbench?.kind === "tags" && props.organizationWorkbench.onManage()}>管理标签</button>
-      <button onClick={() => props.organizationWorkbench?.onSelectItem(null)}>选择未归类</button>
-      <button onClick={() => props.organizationWorkbench?.onSelectItem("topic-product")}>选择产品主题</button>
-      <button onClick={() => props.organizationWorkbench?.onQueryChange("产")}>输入主题搜索词</button>
-      <button onClick={() => props.organizationWorkbench?.kind === "topics" && props.organizationWorkbench.onManage()}>管理主题</button>
+      <button onClick={() => props.organizationPage?.onSelectItem(null)}>选择未打标</button>
+      <button onClick={() => props.organizationPage?.onSelectItem("tag-video")}>选择视频标签</button>
+      <button onClick={() => props.organizationPage?.onQueryChange("视")}>输入标签搜索词</button>
+      <button onClick={() => props.organizationPage?.kind === "tags" && props.organizationPage.onManage()}>管理标签</button>
+      <button onClick={() => props.organizationPage?.onSelectItem(null)}>选择未归类</button>
+      <button onClick={() => props.organizationPage?.onSelectItem("topic-product")}>选择产品主题</button>
+      <button onClick={() => props.organizationPage?.onQueryChange("产")}>输入主题搜索词</button>
+      <button onClick={() => props.organizationPage?.kind === "topics" && props.organizationPage.onManage()}>管理主题</button>
       <button onClick={() => props.selectedNote && props.onRemoveTag(props.selectedNote, "tag-video")}>移除当前标签</button>
       <button onClick={() => props.selectedNote && props.onSetTopic(props.selectedNote, null)}>清空当前主题</button>
       <button onClick={() => props.onToggleFavorite(newNote)}>收藏纸条</button>
@@ -164,10 +164,10 @@ vi.mock("../components/notes/NotesLayout", () => ({
       <span>activeView:{props.activeView}</span>
       <span>all:{props.counts.all}</span>
       <span>query:{props.query}</span>
-      <span>tagQuery:{props.organizationWorkbench?.kind === "tags" ? props.organizationWorkbench.query : "none"}</span>
-      <span>selectedTag:{props.organizationWorkbench?.kind === "tags" ? props.organizationWorkbench.selectedId ?? "untagged" : "untagged"}</span>
-      <span>topicQuery:{props.organizationWorkbench?.kind === "topics" ? props.organizationWorkbench.query : "none"}</span>
-      <span>selectedTopic:{props.organizationWorkbench?.kind === "topics" ? props.organizationWorkbench.selectedId ?? "unclassified" : "unclassified"}</span>
+      <span>tagQuery:{props.organizationPage?.kind === "tags" ? props.organizationPage.query : "none"}</span>
+      <span>selectedTag:{props.organizationPage?.kind === "tags" ? props.organizationPage.selectedId ?? "untagged" : "untagged"}</span>
+      <span>topicQuery:{props.organizationPage?.kind === "topics" ? props.organizationPage.query : "none"}</span>
+      <span>selectedTopic:{props.organizationPage?.kind === "topics" ? props.organizationPage.selectedId ?? "unclassified" : "unclassified"}</span>
       <span>title:{props.listTitle}</span>
       <span>subtitle:{props.listSubtitle}</span>
       <span>selected:{props.selectedNote?.rawText ?? "none"}</span>
