@@ -137,6 +137,55 @@ describe("OrganizationPage", () => {
     expect(onRemoveTag).toHaveBeenCalledWith(note, "tag-video");
   });
 
+  it("closes dock popovers when the user clicks outside", async () => {
+    renderPage();
+
+    await userEvent.click(screen.getByRole("button", { name: "选择主题" }));
+    expect(screen.getByRole("dialog", { name: "选择主题" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("heading", { name: "标签" }));
+    expect(screen.queryByRole("dialog", { name: "选择主题" })).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "+ 添加标签" }));
+    expect(screen.getByRole("dialog", { name: "添加标签" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("heading", { name: "视频 · 6 张纸条" }));
+    expect(screen.queryByRole("dialog", { name: "添加标签" })).not.toBeInTheDocument();
+  });
+
+  it("aligns dock and related cards to the selected tag context", () => {
+    const staleTagNote: Note = { ...note, tags: [], topic: null };
+    renderPage({
+      selectedId: "tag-tolstoy",
+      items: [{ id: "tag-tolstoy", name: "托尔斯泰", createdAt: "2026-07-08T00:00:00Z", updatedAt: "2026-07-08T00:00:00Z", noteCount: 1 }],
+      notes: [staleTagNote],
+      selectedNote: staleTagNote,
+      tags: [{ id: "tag-tolstoy", name: "托尔斯泰", createdAt: "2026-07-08T00:00:00Z", updatedAt: "2026-07-08T00:00:00Z", noteCount: 1 }],
+    });
+
+    const dock = within(screen.getByLabelText("猫猫整理 Dock"));
+    expect(screen.getByRole("heading", { name: "托尔斯泰 · 1 张纸条" })).toBeInTheDocument();
+    expect(screen.getAllByText("托尔斯泰").length).toBeGreaterThanOrEqual(2);
+    expect(dock.queryByText("未打标")).not.toBeInTheDocument();
+  });
+
+  it("aligns dock and related cards to the selected topic context", () => {
+    const staleTopicNote: Note = { ...note, topic: null, tags: [] };
+    renderPage({
+      kind: "topics",
+      selectedId: "topic-test",
+      virtualLabel: "未归类",
+      virtualCount: 0,
+      items: [{ id: "topic-test", name: "Test", createdAt: "2026-07-08T00:00:00Z", updatedAt: "2026-07-08T00:00:00Z", noteCount: 3 }],
+      notes: [staleTopicNote],
+      selectedNote: staleTopicNote,
+      topics: [{ id: "topic-test", name: "Test", createdAt: "2026-07-08T00:00:00Z", updatedAt: "2026-07-08T00:00:00Z", noteCount: 3 }],
+    });
+
+    const dock = within(screen.getByLabelText("猫猫整理 Dock"));
+    expect(screen.getByRole("heading", { name: "Test · 3 张纸条" })).toBeInTheDocument();
+    expect(screen.getAllByText("Test").length).toBeGreaterThanOrEqual(2);
+    expect(dock.queryByText("未归类")).not.toBeInTheDocument();
+  });
+
   it("replaces the add tag affordance with the six tag limit chip", () => {
     const fullNote: Note = {
       ...note,
