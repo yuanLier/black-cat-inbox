@@ -667,7 +667,9 @@ h1, h2, h3, h4, p {
 }
 
 .dock-tag-area {
+  position: relative;
   min-width: 0;
+  overflow: visible;
 }
 
 .dock-chip-list {
@@ -675,8 +677,7 @@ h1, h2, h3, h4, p {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-  max-height: 70px;
-  overflow: auto;
+  overflow: visible;
 }
 
 .dock-chip,
