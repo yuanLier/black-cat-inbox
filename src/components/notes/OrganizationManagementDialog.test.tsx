@@ -54,7 +54,7 @@ describe("OrganizationManagementDialog", () => {
 
     await userEvent.click(screen.getByLabelText("选择标签 视频"));
     await userEvent.click(screen.getByLabelText("选择标签 读书"));
-    await userEvent.click(screen.getByRole("button", { name: "删除选中标签" }));
+    await userEvent.click(screen.getByRole("button", { name: "删除标签" }));
 
     expect(onDelete).toHaveBeenCalledWith(["tag-video", "tag-book"]);
   });
