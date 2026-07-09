@@ -83,6 +83,8 @@ export function OrganizationManagementDialog({ open, kind, items, busy, onClose,
       return matchesQuery && matchesEmptyOnly;
     });
   }, [emptyOnly, items, query]);
+  const emptyIds = useMemo(() => items.filter((item) => item.noteCount === 0).map((item) => item.id), [items]);
+
   useEffect(() => {
     if (!open) return;
     setEditingId(null);
@@ -128,8 +130,6 @@ export function OrganizationManagementDialog({ open, kind, items, busy, onClose,
   function closeDialog() {
     if (!busy) onClose();
   }
-
-  const emptyIds = useMemo(() => items.filter((item) => item.noteCount === 0).map((item) => item.id), [items]);
 
   return (
     <div className="modal-backdrop show" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && closeDialog()}>

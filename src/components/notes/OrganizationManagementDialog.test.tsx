@@ -204,6 +204,35 @@ describe("OrganizationManagementDialog", () => {
     expect(screen.getByText("还没有主题。")).toBeInTheDocument();
   });
 
+  it("opens from a closed state without changing hook order", () => {
+    const { rerender } = render(
+      <OrganizationManagementDialog
+        open={false}
+        kind="topics"
+        items={itemsWithEmpty}
+        busy={false}
+        onClose={vi.fn()}
+        onRename={vi.fn()}
+        onDelete={vi.fn()}
+      />,
+    );
+
+    rerender(
+      <OrganizationManagementDialog
+        open
+        kind="topics"
+        items={itemsWithEmpty}
+        busy={false}
+        onClose={vi.fn()}
+        onRename={vi.fn()}
+        onDelete={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByRole("dialog", { name: "主题管理弹窗" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "空主题 1" })).toBeInTheDocument();
+  });
+
   it("does not render when closed", () => {
     render(
       <OrganizationManagementDialog
