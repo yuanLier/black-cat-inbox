@@ -59,6 +59,32 @@ describe("OrganizationManagementDialog", () => {
     expect(onDelete).toHaveBeenCalledWith(["tag-video", "tag-book"]);
   });
 
+  it("keeps the selection controls in the dialog flow before the scroll list", async () => {
+    render(
+      <OrganizationManagementDialog
+        open
+        kind="tags"
+        items={items}
+        busy={false}
+        onClose={vi.fn()}
+        onRename={vi.fn()}
+        onDelete={vi.fn()}
+      />,
+    );
+
+    const dialog = screen.getByRole("dialog", { name: "标签管理弹窗" });
+    const quietbar = dialog.querySelector(".management-quietbar");
+    const list = dialog.querySelector(".management-list");
+    expect(quietbar).toBeInTheDocument();
+    expect(list).toBeInTheDocument();
+    expect(quietbar!.compareDocumentPosition(list!)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+
+    await userEvent.click(screen.getByLabelText("选择标签 视频"));
+    const selectionbar = dialog.querySelector(".management-selectionbar");
+    expect(selectionbar).toBeInTheDocument();
+    expect(selectionbar!.compareDocumentPosition(list!)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
   it("filters by name and empty-only state", async () => {
     render(
       <OrganizationManagementDialog
