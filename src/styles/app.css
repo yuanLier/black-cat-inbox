@@ -1242,18 +1242,17 @@ h1, h2, h3, h4, p {
 
 .management-dialog {
   width: min(620px, calc(100vw - 40px));
-  max-height: min(704px, calc(100vh - 48px));
+  max-height: min(660px, calc(100vh - 48px));
   border: 1px solid rgba(224, 204, 176, 0.86);
   border-radius: 18px;
   background: rgba(255, 253, 248, 0.98);
   box-shadow: 0 22px 70px rgba(54, 45, 34, 0.18);
   overflow: hidden;
   display: grid;
-  grid-template-rows: auto auto auto auto minmax(0, 1fr);
+  grid-template-rows: auto auto auto minmax(0, 1fr);
   grid-template-areas:
     "head"
     "tools"
-    "summary"
     "actions"
     "list";
 }
@@ -1297,9 +1296,10 @@ h1, h2, h3, h4, p {
 
 .management-controls {
   grid-area: tools;
-  padding: var(--space-3) var(--space-5) var(--space-2);
+  padding: var(--space-3) var(--space-5) var(--space-1);
   display: grid;
   gap: var(--space-2);
+  background: #fffefd;
 }
 
 .management-search input {
@@ -1317,13 +1317,31 @@ h1, h2, h3, h4, p {
   box-shadow: 0 0 0 2px rgba(243, 178, 59, 0.12);
 }
 
+.management-filter-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
 .management-filter-tabs {
   display: flex;
   gap: var(--space-2);
   align-items: center;
+  min-width: 0;
 }
 
-.management-filter-tabs button {
+.management-filter-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  flex-shrink: 0;
+}
+
+.management-filter-tabs button,
+.management-clean-empty,
+.management-select-all {
   min-height: 26px;
   border: 1px solid transparent;
   border-radius: var(--radius-pill);
@@ -1339,25 +1357,31 @@ h1, h2, h3, h4, p {
   color: var(--fg);
 }
 
-.management-summary {
-  grid-area: summary;
-  margin: var(--space-2) var(--space-5);
-  min-height: 48px;
-  border: 1px solid #eddcc7;
-  border-radius: var(--radius-sm);
-  background: #fffdf8;
-  padding: 0 var(--space-3);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
+.management-clean-empty {
+  border-color: #ffc7bf;
+  background: #fff8f6;
+  color: #e85a4d;
+}
+
+.management-clean-empty:disabled {
+  border-color: #e6ded3;
+  background: #fff;
+  color: var(--meta);
+}
+
+.management-select-all {
+  border-color: #e6ded3;
+  background: #fff;
   color: var(--muted);
-  font-size: var(--text-sm);
+}
+
+.management-select-all:hover:not(:disabled) {
+  border-color: #e5cfa8;
+  color: var(--fg);
 }
 
 .management-danger-outline,
 .management-soft-button,
-.management-quietbar button,
 .management-row-action {
   border: 0;
   background: transparent;
@@ -1387,11 +1411,11 @@ h1, h2, h3, h4, p {
 
 .management-selectionbar {
   grid-area: actions;
-  margin: var(--space-1) var(--space-5) var(--space-2);
-  min-height: 48px;
-  border: 1px solid #f0e1cf;
+  margin: var(--space-1) var(--space-5) var(--space-3);
+  min-height: 44px;
+  border: 1px solid #eadfd2;
   border-radius: var(--radius-sm);
-  background: #fff;
+  background: #fffefc;
   padding: 0 var(--space-3);
   display: flex;
   align-items: center;
@@ -1408,25 +1432,16 @@ h1, h2, h3, h4, p {
   gap: var(--space-2);
 }
 
-.management-quietbar {
-  grid-area: actions;
-  min-height: 28px;
-  margin: 0 var(--space-5);
-  display: flex;
-  align-items: center;
-}
-
-.management-quietbar button {
-  color: var(--fg);
-}
-
 .management-list {
   grid-area: list;
   min-height: 0;
+  max-height: 462px;
   overflow: auto;
   display: grid;
-  gap: 2px;
-  padding: var(--space-1) var(--space-5) var(--space-3);
+  gap: 4px;
+  padding: var(--space-1) var(--space-5) var(--space-2);
+  border-top: 1px solid #ede6dc;
+  background: rgba(255, 255, 255, 0.45);
 }
 
 .management-row {
@@ -1437,7 +1452,8 @@ h1, h2, h3, h4, p {
   border: 0;
   border-radius: var(--radius-sm);
   background: rgba(255, 255, 255, 0.68);
-  padding: var(--space-2) var(--space-3);
+  min-height: 42px;
+  padding: 0 var(--space-3);
 }
 
 .management-row:hover {
@@ -1516,8 +1532,7 @@ h1, h2, h3, h4, p {
   color: #e85a4d;
 }
 
-.management-row-action:hover,
-.management-quietbar button:hover {
+.management-row-action:hover {
   color: #d88a00;
 }
 

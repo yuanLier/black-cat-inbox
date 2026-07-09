@@ -129,7 +129,7 @@ export function OrganizationManagementDialog({ open, kind, items, busy, onClose,
     if (!busy) onClose();
   }
 
-  const visibleEmptyIds = visibleItems.filter((item) => item.noteCount === 0).map((item) => item.id);
+  const emptyIds = useMemo(() => items.filter((item) => item.noteCount === 0).map((item) => item.id), [items]);
 
   return (
     <div className="modal-backdrop show" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && closeDialog()}>
@@ -154,18 +154,17 @@ export function OrganizationManagementDialog({ open, kind, items, busy, onClose,
                   disabled={busy}
                 />
               </label>
-              <div className="management-filter-tabs" role="group" aria-label={`${copy.itemLabel}筛选`}>
-                <button type="button" data-active={!emptyOnly} onClick={() => setEmptyOnly(false)} disabled={busy}>{copy.allFilter}</button>
-                <button type="button" data-active={emptyOnly} onClick={() => setEmptyOnly(true)} disabled={busy}>{copy.emptyFilter}</button>
+              <div className="management-filter-row">
+                <div className="management-filter-tabs" role="group" aria-label={`${copy.itemLabel}筛选`}>
+                  <button type="button" data-active={!emptyOnly} onClick={() => setEmptyOnly(false)} disabled={busy}>{copy.allFilter}</button>
+                  <button type="button" data-active={emptyOnly} onClick={() => setEmptyOnly(true)} disabled={busy}>{copy.emptyFilter} {emptyIds.length}</button>
+                </div>
+                <div className="management-filter-actions">
+                  <button className="management-clean-empty" type="button" onClick={() => onDelete(emptyIds)} disabled={busy || emptyIds.length === 0}>{copy.emptyAction}</button>
+                  <button className="management-select-all" type="button" onClick={selectAll} disabled={busy || visibleItems.length === 0}>全选</button>
+                </div>
               </div>
             </div>
-
-            {visibleEmptyIds.length ? (
-              <div className="management-summary">
-                <span>发现 {visibleEmptyIds.length} 个空{copy.itemLabel}</span>
-                <button className="management-danger-outline" type="button" onClick={() => onDelete(visibleEmptyIds)} disabled={busy}>{copy.emptyAction}</button>
-              </div>
-            ) : null}
 
             {selectedIds.length ? (
               <div className="management-selectionbar">
@@ -175,11 +174,7 @@ export function OrganizationManagementDialog({ open, kind, items, busy, onClose,
                   <button className="management-soft-button" type="button" onClick={clearSelection} disabled={busy}>取消</button>
                 </div>
               </div>
-            ) : (
-              <div className="management-quietbar">
-                <button type="button" onClick={selectAll} disabled={busy || visibleItems.length === 0}>全选</button>
-              </div>
-            )}
+            ) : null}
 
             <div className="management-list">
               {visibleItems.length ? visibleItems.map((item) => {

@@ -73,11 +73,11 @@ describe("OrganizationManagementDialog", () => {
     );
 
     const dialog = screen.getByRole("dialog", { name: "标签管理弹窗" });
-    const quietbar = dialog.querySelector(".management-quietbar");
+    const selectAll = screen.getByRole("button", { name: "全选" });
     const list = dialog.querySelector(".management-list");
-    expect(quietbar).toBeInTheDocument();
+    expect(selectAll).toBeInTheDocument();
     expect(list).toBeInTheDocument();
-    expect(quietbar!.compareDocumentPosition(list!)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(selectAll.compareDocumentPosition(list!)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
 
     await userEvent.click(screen.getByLabelText("选择标签 视频"));
     const selectionbar = dialog.querySelector(".management-selectionbar");
@@ -103,7 +103,7 @@ describe("OrganizationManagementDialog", () => {
     expect(screen.queryByText("视频")).not.toBeInTheDocument();
 
     await userEvent.clear(screen.getByPlaceholderText("搜索标签"));
-    await userEvent.click(screen.getByRole("button", { name: "空标签" }));
+    await userEvent.click(screen.getByRole("button", { name: "空标签 1" }));
     expect(screen.getByLabelText("选择标签 空标签")).toBeInTheDocument();
     expect(screen.queryByText("读书")).not.toBeInTheDocument();
   });
@@ -122,7 +122,8 @@ describe("OrganizationManagementDialog", () => {
       />,
     );
 
-    expect(screen.queryByText("发现 0 个空标签")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "空标签 1" })).toBeInTheDocument();
+    expect(screen.queryByText("发现 1 个空标签")).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "删除标签 视频" }));
     expect(onDelete).toHaveBeenCalledWith(["tag-video"]);
 
@@ -143,7 +144,7 @@ describe("OrganizationManagementDialog", () => {
       />,
     );
 
-    await userEvent.click(screen.getByRole("button", { name: "空标签" }));
+    await userEvent.click(screen.getByRole("button", { name: "空标签 1" }));
     expect(screen.getByLabelText("选择标签 空标签")).toBeInTheDocument();
 
     rerender(
@@ -158,8 +159,9 @@ describe("OrganizationManagementDialog", () => {
       />,
     );
 
-    expect(screen.getByRole("button", { name: "空标签" }).getAttribute("data-active")).toBe("true");
+    expect(screen.getByRole("button", { name: "空标签 0" }).getAttribute("data-active")).toBe("true");
     expect(screen.queryByText("发现 0 个空标签")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "清理空标签" })).toBeDisabled();
     expect(screen.getByText("没有匹配的标签。")).toBeInTheDocument();
   });
 
