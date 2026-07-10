@@ -707,7 +707,7 @@ describe("MainInboxApp", () => {
     await waitFor(() => expect(screen.getByText("selected:会被移出视频标签的纸条")).toBeInTheDocument());
     await userEvent.click(screen.getByRole("button", { name: "管理标签" }));
     await userEvent.click(await screen.findByLabelText("选择标签 视频"));
-    await userEvent.click(screen.getByRole("button", { name: "删除选中标签" }));
+    await userEvent.click(screen.getByRole("button", { name: "删除标签" }));
 
     await waitFor(() => expect(api.deleteTags).toHaveBeenCalledWith(["tag-video"]));
     await waitFor(() => expect(screen.getByText("selectedTag:untagged")).toBeInTheDocument());
@@ -756,7 +756,7 @@ describe("MainInboxApp", () => {
     await waitFor(() => expect(screen.getByText("selected:会被移出产品主题的纸条")).toBeInTheDocument());
     await userEvent.click(screen.getByRole("button", { name: "管理主题" }));
     await userEvent.click(await screen.findByLabelText("选择主题 产品"));
-    await userEvent.click(screen.getByRole("button", { name: "删除选中主题" }));
+    await userEvent.click(screen.getByRole("button", { name: "删除主题" }));
 
     await waitFor(() => expect(api.deleteTopics).toHaveBeenCalledWith(["topic-product"]));
     await waitFor(() => expect(screen.getByText("selectedTopic:unclassified")).toBeInTheDocument());
