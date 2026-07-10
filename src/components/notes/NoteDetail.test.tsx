@@ -89,13 +89,58 @@ describe("NoteDetail", () => {
   it("edits raw text", async () => {
     const onUpdateText = vi.fn();
     renderDetail(normalNote, { onUpdateText });
+    const paper = screen.getByText(normalNote.rawText).closest(".paper")!;
+    const meta = screen.getByText("创建时间").closest(".meta-grid")!;
+    vi.spyOn(paper, "getBoundingClientRect").mockReturnValue({
+      bottom: 320,
+      height: 280,
+      left: 0,
+      right: 640,
+      top: 40,
+      width: 640,
+      x: 0,
+      y: 40,
+      toJSON: () => ({}),
+    });
+    vi.spyOn(meta, "getBoundingClientRect").mockReturnValue({
+      bottom: 520,
+      height: 180,
+      left: 0,
+      right: 640,
+      top: 340,
+      width: 640,
+      x: 0,
+      y: 340,
+      toJSON: () => ({}),
+    });
 
     await userEvent.click(screen.getByRole("button", { name: "编辑" }));
-    await userEvent.clear(screen.getByLabelText("编辑纸条原文"));
-    await userEvent.type(screen.getByLabelText("编辑纸条原文"), "新的原文");
+    const editor = screen.getByLabelText("编辑纸条原文");
+    expect(editor.closest(".paper")).toHaveAttribute("data-editing", "true");
+    expect(paper).toHaveStyle({ height: "480px" });
+    expect(screen.queryByText("创建时间")).not.toBeInTheDocument();
+    await userEvent.clear(editor);
+    await userEvent.type(editor, "新的原文");
     await userEvent.click(screen.getByRole("button", { name: "保存原文" }));
 
     expect(onUpdateText).toHaveBeenCalledWith(normalNote, "新的原文");
+    expect(screen.getByText("创建时间")).toBeInTheDocument();
+  });
+
+  it("uses the header edit button to exit editing without saving", async () => {
+    const onUpdateText = vi.fn();
+    renderDetail(normalNote, { onUpdateText });
+
+    await userEvent.click(screen.getByRole("button", { name: "编辑" }));
+    const editor = screen.getByLabelText("编辑纸条原文");
+    await userEvent.clear(editor);
+    await userEvent.type(editor, "尚未保存的草稿");
+    await userEvent.click(screen.getByRole("button", { name: "编辑" }));
+
+    expect(screen.queryByLabelText("编辑纸条原文")).not.toBeInTheDocument();
+    expect(screen.getByText(normalNote.rawText)).toBeInTheDocument();
+    expect(screen.getByText("创建时间")).toBeInTheDocument();
+    expect(onUpdateText).not.toHaveBeenCalled();
   });
 
   it("adds and removes tags", async () => {

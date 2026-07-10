@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Note } from "../../modules/notes/noteTypes";
 import type { TagWithCount, TopicWithCount } from "../../modules/organization/organizationApi";
 import { TagPickerPopover, TopicPickerPopover } from "../organization/OrganizationPage";
@@ -24,6 +24,8 @@ type NoteDetailProps = {
   onCreateAndSetTopic: (note: Note, name: string) => void;
 };
 
+const FALLBACK_EDIT_PAPER_HEIGHT = 360;
+
 export function NoteDetail({
   note,
   onToggleFavorite,
@@ -42,9 +44,13 @@ export function NoteDetail({
 }: NoteDetailProps) {
   const [editing, setEditing] = useState(false);
   const [draftText, setDraftText] = useState("");
+  const [editPaperHeight, setEditPaperHeight] = useState<number | null>(null);
+  const paperRef = useRef<HTMLElement>(null);
+  const metaGridRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     setEditing(false);
+    setEditPaperHeight(null);
     setDraftText(note?.rawText ?? "");
   }, [note?.id, note?.rawText]);
 
@@ -55,6 +61,24 @@ export function NoteDetail({
     if (!note || draftIsEmpty) return;
     onUpdateText(note, draftText);
     setEditing(false);
+    setEditPaperHeight(null);
+  }
+
+  function startEditing() {
+    if (editing) {
+      setDraftText(note?.rawText ?? "");
+      setEditing(false);
+      setEditPaperHeight(null);
+      return;
+    }
+
+    const paperBounds = paperRef.current?.getBoundingClientRect();
+    const metaBounds = metaGridRef.current?.getBoundingClientRect();
+    const expandedHeight = paperBounds && metaBounds
+      ? metaBounds.bottom - paperBounds.top
+      : FALLBACK_EDIT_PAPER_HEIGHT;
+    setEditPaperHeight(Math.ceil(expandedHeight));
+    setEditing(true);
   }
 
   return (
@@ -74,7 +98,7 @@ export function NoteDetail({
               </>
             ) : (
               <>
-                <Button onClick={() => setEditing(true)} icon={<Icon name="spark" />}>编辑</Button>
+                <Button onClick={startEditing} icon={<Icon name="spark" />}>编辑</Button>
                 <Button onClick={() => onToggleFavorite(note)} icon={<Icon name="heart" />}>{note.isFavorite ? "取消收藏" : "收藏"}</Button>
                 <Button onClick={() => onCopy(note)} icon={<Icon name="copy" />}>复制</Button>
                 <Button variant="danger" onClick={() => onDelete(note)} icon={<Icon name="trash" />}>删除</Button>
@@ -87,15 +111,21 @@ export function NoteDetail({
       <div className="detail-body">
         {note ? (
           <>
-            <article className="paper">
+            <article
+              className="paper"
+              data-editing={editing}
+              ref={paperRef}
+              style={editing && editPaperHeight ? { height: `${editPaperHeight}px` } : undefined}
+            >
               {editing ? (
                 <div className="paper-editor">
                   <textarea aria-label="编辑纸条原文" value={draftText} onChange={(event) => setDraftText(event.target.value)} />
-                  <div className="action-row">
+                  <div className="action-row paper-editor-actions">
                     <Button variant="primary" onClick={saveDraft} disabled={draftIsEmpty}>保存原文</Button>
                     <Button variant="ghost" onClick={() => {
                       setDraftText(note.rawText);
                       setEditing(false);
+                      setEditPaperHeight(null);
                     }}>取消</Button>
                   </div>
                 </div>
@@ -103,12 +133,14 @@ export function NoteDetail({
                 <p>{note.rawText}</p>
               )}
             </article>
-            <div className="meta-grid">
-              <div className="meta-box"><span>创建时间</span><strong>{formatFullDateTime(note.createdAt)}</strong></div>
-              <div className="meta-box"><span>更新时间</span><strong>{formatFullDateTime(note.updatedAt)}</strong></div>
-              <div className="meta-box"><span>来源</span><strong>{sourceLabel(note.source)}</strong></div>
-              <div className="meta-box"><span>当前状态</span><strong>{note.isDeleted ? "回收站" : note.isFavorite ? "已收藏" : "正常保存"}</strong></div>
-            </div>
+            {!editing ? (
+              <div className="meta-grid" ref={metaGridRef}>
+                <div className="meta-box"><span>创建时间</span><strong>{formatFullDateTime(note.createdAt)}</strong></div>
+                <div className="meta-box"><span>更新时间</span><strong>{formatFullDateTime(note.updatedAt)}</strong></div>
+                <div className="meta-box"><span>来源</span><strong>{sourceLabel(note.source)}</strong></div>
+                <div className="meta-box"><span>当前状态</span><strong>{note.isDeleted ? "回收站" : note.isFavorite ? "已收藏" : "正常保存"}</strong></div>
+              </div>
+            ) : null}
             <section className="organization-panel" aria-label="整理信息">
               <h3 className="organization-panel-title">整理信息</h3>
               {organizationDisabled ? (
