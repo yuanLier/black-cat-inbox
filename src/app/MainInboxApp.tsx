@@ -9,11 +9,8 @@ import { showMainWindow } from "../modules/app/windowApi";
 import { createNote, deleteNote, getNote, listNotes, purgeTrash, restoreNote, toggleFavorite, updateNoteText } from "../modules/notes/noteApi";
 import type { Note, NoteFilter } from "../modules/notes/noteTypes";
 import {
-  addTagToNote,
   countUnclassifiedNotes,
   countUntaggedNotes,
-  createAndAddTagToNote,
-  createAndSetNoteTopic,
   createTag,
   createTopic,
   deleteTags,
@@ -24,10 +21,8 @@ import {
   listTopics,
   listUnclassifiedNotes,
   listUntaggedNotes,
-  removeTagFromNote,
   renameTag,
   renameTopic,
-  setNoteTopic,
 } from "../modules/organization/organizationApi";
 import type { TagWithCount, TopicWithCount } from "../modules/organization/organizationApi";
 import { bubbleMessage } from "../modules/pet/petPresenter";
@@ -38,6 +33,7 @@ import { PurgeConfirmDialog } from "./PurgeConfirmDialog";
 import { useNoteCounts } from "./useNoteCounts";
 import { useNotesChangedRefresh } from "./useNotesChangedRefresh";
 import { useToast } from "./useToast";
+import { createOrganizationMutationHandlers } from "./organizationMutations";
 
 const FILTER_TITLES: Record<NoteFilter, string> = {
   all: "全部纸条",
@@ -60,11 +56,6 @@ type OrganizationDeleteRequest = {
   ids: string[];
   intent: OrganizationDeleteIntent;
 };
-
-function organizationMutationError(error: unknown, fallback: string) {
-  const message = error instanceof Error ? error.message : String(error ?? "");
-  return message || fallback;
-}
 
 export function MainInboxApp() {
   const [filter, setFilter] = useState<NoteFilter>("all");
@@ -331,6 +322,11 @@ export function MainInboxApp() {
     }
   }
 
+  const organizationMutations = createOrganizationMutationHandlers({
+    flashToast,
+    refreshNote: refreshAfterNoteMutation,
+  });
+
   function handleFilterChange(nextFilter: NoteFilter) {
     setActiveView(nextFilter);
     setFilter(nextFilter);
@@ -385,66 +381,6 @@ export function MainInboxApp() {
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       flashToast(message || "更新失败了，再试一次吧。");
-    }
-  }
-
-  async function handleAddTag(note: Note, tagId: string) {
-    try {
-      await addTagToNote(note.id, tagId);
-      flashToast("标签已更新");
-      await refreshAfterNoteMutation(note.id);
-      return true;
-    } catch (error) {
-      flashToast(organizationMutationError(error, "添加标签失败了，再试一次吧。"));
-      return false;
-    }
-  }
-
-  async function handleRemoveTag(note: Note, tagId: string) {
-    try {
-      await removeTagFromNote(note.id, tagId);
-      flashToast("标签已更新");
-      await refreshAfterNoteMutation(note.id);
-      return true;
-    } catch (error) {
-      flashToast(organizationMutationError(error, "移除标签失败了，再试一次吧。"));
-      return false;
-    }
-  }
-
-  async function handleCreateAndAddTag(note: Note, name: string) {
-    try {
-      await createAndAddTagToNote(note.id, name);
-      flashToast("标签已创建并添加");
-      await refreshAfterNoteMutation(note.id);
-      return true;
-    } catch (error) {
-      flashToast(organizationMutationError(error, "创建标签失败了，再试一次吧。"));
-      return false;
-    }
-  }
-
-  async function handleSetTopic(note: Note, topicId: string | null) {
-    try {
-      await setNoteTopic(note.id, topicId);
-      flashToast("主题已更新");
-      await refreshAfterNoteMutation(note.id);
-      return true;
-    } catch (error) {
-      flashToast(organizationMutationError(error, "设置主题失败了，再试一次吧。"));
-      return false;
-    }
-  }
-
-  async function handleCreateAndSetTopic(note: Note, name: string) {
-    try {
-      await createAndSetNoteTopic(note.id, name);
-      flashToast("主题已创建并设置");
-      await refreshAfterNoteMutation(note.id);
-      return true;
-    } catch (error) {
-      flashToast(organizationMutationError(error, "创建主题失败了，再试一次吧。"));
-      return false;
     }
   }
 
@@ -572,11 +508,11 @@ export function MainInboxApp() {
           onSelectItem: setSelectedTagId,
           onManage: () => setManagementKind("tags"),
           onSelectNote: setSelectedNote,
-          onAddTag: handleAddTag,
-          onRemoveTag: handleRemoveTag,
-          onCreateAndAddTag: handleCreateAndAddTag,
-          onSetTopic: handleSetTopic,
-          onCreateAndSetTopic: handleCreateAndSetTopic,
+          onAddTag: organizationMutations.addTag,
+          onRemoveTag: organizationMutations.removeTag,
+          onCreateAndAddTag: organizationMutations.createAndAddTag,
+          onSetTopic: organizationMutations.setTopic,
+          onCreateAndSetTopic: organizationMutations.createAndSetTopic,
         } : activeView === "topics" && !query.trim() ? {
           kind: "topics",
           query: topicQuery,
@@ -593,11 +529,11 @@ export function MainInboxApp() {
           onSelectItem: setSelectedTopicId,
           onManage: () => setManagementKind("topics"),
           onSelectNote: setSelectedNote,
-          onAddTag: handleAddTag,
-          onRemoveTag: handleRemoveTag,
-          onCreateAndAddTag: handleCreateAndAddTag,
-          onSetTopic: handleSetTopic,
-          onCreateAndSetTopic: handleCreateAndSetTopic,
+          onAddTag: organizationMutations.addTag,
+          onRemoveTag: organizationMutations.removeTag,
+          onCreateAndAddTag: organizationMutations.createAndAddTag,
+          onSetTopic: organizationMutations.setTopic,
+          onCreateAndSetTopic: organizationMutations.createAndSetTopic,
         } : null}
         onFilterChange={handleFilterChange}
         onOpenTagWorkbench={handleOpenTagWorkbench}
@@ -614,11 +550,11 @@ export function MainInboxApp() {
         tags={tags}
         topics={topics}
         onUpdateText={(note, rawText) => void handleUpdateText(note, rawText)}
-        onAddTag={handleAddTag}
-        onRemoveTag={handleRemoveTag}
-        onCreateAndAddTag={handleCreateAndAddTag}
-        onSetTopic={handleSetTopic}
-        onCreateAndSetTopic={handleCreateAndSetTopic}
+        onAddTag={organizationMutations.addTag}
+        onRemoveTag={organizationMutations.removeTag}
+        onCreateAndAddTag={organizationMutations.createAndAddTag}
+        onSetTopic={organizationMutations.setTopic}
+        onCreateAndSetTopic={organizationMutations.createAndSetTopic}
       />
 
       <CaptureOverlay open={captureOpen} onClose={() => setCaptureOpen(false)} onSubmit={handleCreate} />

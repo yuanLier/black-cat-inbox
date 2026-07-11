@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { Note } from "../../modules/notes/noteTypes";
 import type { TagWithCount, TopicWithCount } from "../../modules/organization/organizationApi";
-import { TagPickerPopover, TopicPickerPopover } from "../organization/OrganizationPage";
+import { TagPickerPopover, TopicPickerPopover } from "../organization/OrganizationPickers";
 import { Button } from "../ui/Button";
 import { Icon } from "../ui/Icon";
 import { EmptyState } from "./EmptyState";
