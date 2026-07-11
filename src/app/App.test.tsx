@@ -7,6 +7,8 @@ const api = vi.hoisted(() => ({
   addTagToNote: vi.fn(),
   countUnclassifiedNotes: vi.fn(),
   countUntaggedNotes: vi.fn(),
+  createAndAddTagToNote: vi.fn(),
+  createAndSetNoteTopic: vi.fn(),
   createTag: vi.fn(),
   createTopic: vi.fn(),
   createNote: vi.fn(),
@@ -78,6 +80,8 @@ vi.mock("../modules/organization/organizationApi", () => ({
   countUntaggedNotes: api.countUntaggedNotes,
   createTag: api.createTag,
   createTopic: api.createTopic,
+  createAndAddTagToNote: api.createAndAddTagToNote,
+  createAndSetNoteTopic: api.createAndSetNoteTopic,
   deleteTags: api.deleteTags,
   deleteTopics: api.deleteTopics,
   listNotesByTag: api.listNotesByTag,
@@ -133,10 +137,12 @@ vi.mock("../components/notes/NotesLayout", () => ({
     onQueryChange: (query: string) => void;
     onOpenCapture: () => void;
     onAddTag: (note: typeof newNote, tagId: string) => void;
+    onCreateAndAddTag: (note: typeof newNote, name: string) => Promise<boolean>;
     onToggleFavorite: (note: typeof newNote) => void;
     onDelete: (note: typeof newNote) => void;
     onRemoveTag: (note: typeof newNote, tagId: string) => void;
     onSetTopic: (note: typeof newNote, topicId: string | null) => void;
+    onCreateAndSetTopic: (note: typeof newNote, name: string) => Promise<boolean>;
     onPurge: () => void;
     onRestore: (note: typeof newNote) => void;
   }) => (
@@ -157,8 +163,10 @@ vi.mock("../components/notes/NotesLayout", () => ({
       <button onClick={() => props.organizationPage?.onQueryChange("产")}>输入主题搜索词</button>
       <button onClick={() => props.organizationPage?.kind === "topics" && props.organizationPage.onManage()}>管理主题</button>
       <button onClick={() => props.selectedNote && props.onAddTag(props.selectedNote, "tag-test")}>添加 test 标签</button>
+      <button onClick={() => props.selectedNote && void props.onCreateAndAddTag(props.selectedNote, "新标签")}>创建并添加标签</button>
       <button onClick={() => props.selectedNote && props.onRemoveTag(props.selectedNote, "tag-video")}>移除当前标签</button>
       <button onClick={() => props.selectedNote && props.onSetTopic(props.selectedNote, null)}>清空当前主题</button>
+      <button onClick={() => props.selectedNote && void props.onCreateAndSetTopic(props.selectedNote, "新主题")}>创建并设置主题</button>
       <button onClick={() => props.onToggleFavorite(newNote)}>收藏纸条</button>
       <button onClick={() => props.onDelete(newNote)}>移入回收站</button>
       <button onClick={() => props.onRestore({ ...newNote, isDeleted: true })}>恢复纸条</button>
@@ -217,6 +225,8 @@ describe("MainInboxApp", () => {
     api.addTagToNote.mockReset();
     api.countUnclassifiedNotes.mockReset();
     api.countUntaggedNotes.mockReset();
+    api.createAndAddTagToNote.mockReset();
+    api.createAndSetNoteTopic.mockReset();
     api.createTag.mockReset();
     api.createTopic.mockReset();
     api.createNote.mockReset();
@@ -260,6 +270,8 @@ describe("MainInboxApp", () => {
     api.countUntaggedNotes.mockResolvedValue(0);
     api.deleteTags.mockResolvedValue(0);
     api.deleteTopics.mockResolvedValue(0);
+    api.createAndAddTagToNote.mockResolvedValue(undefined);
+    api.createAndSetNoteTopic.mockResolvedValue(undefined);
     api.listNotesByTag.mockResolvedValue([]);
     api.listNotesByTopic.mockResolvedValue([]);
     api.listTags.mockResolvedValue([]);
@@ -554,6 +566,36 @@ describe("MainInboxApp", () => {
     expect(api.createTag).not.toHaveBeenCalled();
     await waitFor(() => expect(screen.getByText("selectedTags:托尔斯泰|test")).toBeInTheDocument());
     expect(screen.getByText("noteTags:托尔斯泰|test")).toBeInTheDocument();
+  });
+
+  it("创建标签并绑定纸条只调用一次原子命令", async () => {
+    const note = { ...newNote, tags: [] };
+    const updatedNote = { ...note, tags: [{ id: "tag-new", name: "新标签" }] };
+    api.listNotes.mockResolvedValue([note]);
+    api.getNote.mockResolvedValue(updatedNote);
+    render(<App />);
+    await waitFor(() => expect(screen.getByText("selected:新灵感")).toBeInTheDocument());
+    api.getNote.mockClear();
+
+    await userEvent.click(screen.getByRole("button", { name: "创建并添加标签" }));
+
+    await waitFor(() => expect(api.createAndAddTagToNote).toHaveBeenCalledWith("new-note", "新标签"));
+    expect(api.createTag).not.toHaveBeenCalled();
+    expect(api.addTagToNote).not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.getByText("selectedTags:新标签")).toBeInTheDocument());
+  });
+
+  it("整理写入失败时显示反馈且不刷新纸条", async () => {
+    api.listNotes.mockResolvedValue([newNote]);
+    api.createAndSetNoteTopic.mockRejectedValue(new Error("主题写入失败"));
+    render(<App />);
+    await waitFor(() => expect(screen.getByText("selected:新灵感")).toBeInTheDocument());
+    api.getNote.mockClear();
+
+    await userEvent.click(screen.getByRole("button", { name: "创建并设置主题" }));
+
+    expect(await screen.findByText("主题写入失败")).toBeInTheDocument();
+    expect(api.getNote).not.toHaveBeenCalled();
   });
 
   it("打开主题工作台后默认展示未归类纸条", async () => {

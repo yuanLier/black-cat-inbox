@@ -20,6 +20,8 @@ import {
   countUnclassifiedNotes,
   countUntaggedNotes,
   createTag,
+  createAndAddTagToNote,
+  createAndSetNoteTopic,
   createTopic,
   deleteTags,
   deleteTopics,
@@ -85,6 +87,8 @@ describe("Tauri API contracts", () => {
     await listNotesByTopic("topic-2");
     await listUnclassifiedNotes();
     await countUnclassifiedNotes();
+    await createAndAddTagToNote("note-1", "脚本");
+    await createAndSetNoteTopic("note-1", "内容创作");
 
     expect(tauriInvoke).toHaveBeenNthCalledWith(1, "list_tags", undefined);
     expect(tauriInvoke).toHaveBeenNthCalledWith(2, "create_tag", { input: { name: "视频" } });
@@ -119,6 +123,12 @@ describe("Tauri API contracts", () => {
     });
     expect(tauriInvoke).toHaveBeenNthCalledWith(18, "list_unclassified_notes", undefined);
     expect(tauriInvoke).toHaveBeenNthCalledWith(19, "count_unclassified_notes", undefined);
+    expect(tauriInvoke).toHaveBeenNthCalledWith(20, "create_and_add_tag_to_note", {
+      input: { noteId: "note-1", name: "脚本" },
+    });
+    expect(tauriInvoke).toHaveBeenNthCalledWith(21, "create_and_set_note_topic", {
+      input: { noteId: "note-1", name: "内容创作" },
+    });
   });
 
   it("forwards search and window commands", async () => {

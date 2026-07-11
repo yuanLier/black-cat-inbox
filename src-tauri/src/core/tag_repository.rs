@@ -143,10 +143,37 @@ pub fn cleanup_empty_tags(conn: &mut Connection) -> Result<usize, String> {
 
 pub fn add_tag_to_note(conn: &mut Connection, note_id: &str, tag_id: &str) -> Result<(), String> {
     let tx = conn.transaction().map_err(|error| error.to_string())?;
-    ensure_note_can_be_organized(&tx, note_id)?;
-    ensure_tag_exists(&tx, tag_id)?;
+    add_tag_to_note_in_transaction(&tx, note_id, tag_id)?;
+    tx.commit().map_err(|error| error.to_string())?;
+    Ok(())
+}
 
-    let already_added = tx
+pub fn create_and_add_tag_to_note(
+    conn: &mut Connection,
+    note_id: &str,
+    name: &str,
+) -> Result<Tag, String> {
+    let tx = conn.transaction().map_err(|error| error.to_string())?;
+    ensure_note_can_be_organized(&tx, note_id)?;
+    let (_, normalized_name) = validate_tag_name(name)?;
+    let tag = match find_tag_by_normalized_name(&tx, &normalized_name)? {
+        Some(tag) => tag,
+        None => create_tag(&tx, name)?,
+    };
+    add_tag_to_note_in_transaction(&tx, note_id, &tag.id)?;
+    tx.commit().map_err(|error| error.to_string())?;
+    Ok(tag)
+}
+
+fn add_tag_to_note_in_transaction(
+    conn: &Connection,
+    note_id: &str,
+    tag_id: &str,
+) -> Result<(), String> {
+    ensure_note_can_be_organized(conn, note_id)?;
+    ensure_tag_exists(conn, tag_id)?;
+
+    let already_added = conn
         .query_row(
             "SELECT 1 FROM note_tags WHERE note_id = ?1 AND tag_id = ?2",
             params![note_id, tag_id],
@@ -157,11 +184,10 @@ pub fn add_tag_to_note(conn: &mut Connection, note_id: &str, tag_id: &str) -> Re
         .is_some();
 
     if already_added {
-        tx.commit().map_err(|error| error.to_string())?;
         return Ok(());
     }
 
-    let current_count: i64 = tx
+    let current_count: i64 = conn
         .query_row(
             "SELECT COUNT(*) FROM note_tags WHERE note_id = ?1",
             params![note_id],
@@ -173,14 +199,13 @@ pub fn add_tag_to_note(conn: &mut Connection, note_id: &str, tag_id: &str) -> Re
     }
 
     let now = Utc::now().to_rfc3339();
-    tx.execute(
+    conn.execute(
         "INSERT INTO note_tags (note_id, tag_id, created_at) VALUES (?1, ?2, ?3)",
         params![note_id, tag_id, now],
     )
     .map_err(|error| error.to_string())?;
-    touch_note_and_tag(&tx, note_id, tag_id, &now)?;
-    note_repository::refresh_note_fts(&tx, note_id)?;
-    tx.commit().map_err(|error| error.to_string())?;
+    touch_note_and_tag(conn, note_id, tag_id, &now)?;
+    note_repository::refresh_note_fts(conn, note_id)?;
     Ok(())
 }
 
@@ -292,6 +317,19 @@ fn ensure_normalized_name_available(
     }
 
     Ok(())
+}
+
+fn find_tag_by_normalized_name(
+    conn: &Connection,
+    normalized_name: &str,
+) -> Result<Option<Tag>, String> {
+    conn.query_row(
+        "SELECT id, name, created_at, updated_at FROM tags WHERE normalized_name = ?1",
+        params![normalized_name],
+        map_tag,
+    )
+    .optional()
+    .map_err(|error| error.to_string())
 }
 
 fn ensure_tag_exists(conn: &Connection, tag_id: &str) -> Result<(), String> {
@@ -468,6 +506,39 @@ mod tests {
         let tags = list_tags(&conn).unwrap();
         assert_eq!(related.len(), 1);
         assert_eq!(tags[0].note_count, 1);
+    }
+
+    #[test]
+    fn create_and_add_tag_to_note_creates_or_reuses_one_tag_atomically() {
+        let mut conn = setup();
+        let first_note = create_one(&mut conn, "第一张纸条");
+        let second_note = create_one(&mut conn, "第二张纸条");
+
+        let created = create_and_add_tag_to_note(&mut conn, &first_note.id, "VB 小玩意").unwrap();
+        let reused = create_and_add_tag_to_note(&mut conn, &second_note.id, "vb小玩意").unwrap();
+
+        assert_eq!(created.id, reused.id);
+        assert_eq!(list_tags(&conn).unwrap().len(), 1);
+        assert_eq!(list_notes_by_tag(&conn, &created.id).unwrap().len(), 2);
+    }
+
+    #[test]
+    fn create_and_add_tag_to_note_rolls_back_the_tag_when_attachment_fails() {
+        let mut conn = setup();
+        let note = create_one(&mut conn, "已经有六个标签");
+        for index in 0..MAX_TAGS_PER_NOTE {
+            let tag = create_tag(&conn, &format!("tag-{index}")).unwrap();
+            add_tag_to_note(&mut conn, &note.id, &tag.id).unwrap();
+        }
+
+        assert_eq!(
+            create_and_add_tag_to_note(&mut conn, &note.id, "不会残留").unwrap_err(),
+            "最多添加 6 个标签，请先移除一个标签。"
+        );
+        assert!(list_tags(&conn)
+            .unwrap()
+            .iter()
+            .all(|tag| tag.name != "不会残留"));
     }
 
     #[test]

@@ -17,11 +17,11 @@ type NoteDetailProps = {
   tags: TagWithCount[];
   topics: TopicWithCount[];
   onUpdateText: (note: Note, rawText: string) => void;
-  onAddTag: (note: Note, tagId: string) => void;
-  onRemoveTag: (note: Note, tagId: string) => void;
-  onCreateAndAddTag: (note: Note, name: string) => void;
-  onSetTopic: (note: Note, topicId: string | null) => void;
-  onCreateAndSetTopic: (note: Note, name: string) => void;
+  onAddTag: (note: Note, tagId: string) => Promise<boolean>;
+  onRemoveTag: (note: Note, tagId: string) => Promise<boolean>;
+  onCreateAndAddTag: (note: Note, name: string) => Promise<boolean>;
+  onSetTopic: (note: Note, topicId: string | null) => Promise<boolean>;
+  onCreateAndSetTopic: (note: Note, name: string) => Promise<boolean>;
 };
 
 const FALLBACK_EDIT_PAPER_HEIGHT = 360;

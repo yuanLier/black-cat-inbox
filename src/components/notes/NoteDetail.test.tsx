@@ -48,11 +48,11 @@ function renderDetail(note: Note | null, overrides: Partial<ComponentProps<typeo
     onRestore: vi.fn(),
     onPurge: vi.fn(),
     onUpdateText: vi.fn(),
-    onAddTag: vi.fn(),
-    onRemoveTag: vi.fn(),
-    onCreateAndAddTag: vi.fn(),
-    onSetTopic: vi.fn(),
-    onCreateAndSetTopic: vi.fn(),
+    onAddTag: vi.fn().mockResolvedValue(true),
+    onRemoveTag: vi.fn().mockResolvedValue(true),
+    onCreateAndAddTag: vi.fn().mockResolvedValue(true),
+    onSetTopic: vi.fn().mockResolvedValue(true),
+    onCreateAndSetTopic: vi.fn().mockResolvedValue(true),
     ...overrides,
   };
   return { ...render(<NoteDetail {...props} />), props };
@@ -144,7 +144,7 @@ describe("NoteDetail", () => {
   });
 
   it("adds and removes tags", async () => {
-    const onAddTag = vi.fn();
+    const onAddTag = vi.fn().mockResolvedValue(true);
     const onRemoveTag = vi.fn();
     renderDetail(normalNote, { onAddTag, onRemoveTag });
 
@@ -157,8 +157,8 @@ describe("NoteDetail", () => {
   });
 
   it("creates a new tag and topic from the detail panel", async () => {
-    const onCreateAndAddTag = vi.fn();
-    const onCreateAndSetTopic = vi.fn();
+    const onCreateAndAddTag = vi.fn().mockResolvedValue(true);
+    const onCreateAndSetTopic = vi.fn().mockResolvedValue(true);
     renderDetail(normalNote, { onCreateAndAddTag, onCreateAndSetTopic });
 
     await userEvent.click(screen.getByRole("button", { name: "+ 添加标签" }));
@@ -176,7 +176,7 @@ describe("NoteDetail", () => {
   });
 
   it("sets and clears topic selection", async () => {
-    const onSetTopic = vi.fn();
+    const onSetTopic = vi.fn().mockResolvedValue(true);
     renderDetail(normalNote, { onSetTopic });
 
     await userEvent.click(screen.getByRole("button", { name: "选择主题" }));

@@ -12,6 +12,8 @@ import {
   addTagToNote,
   countUnclassifiedNotes,
   countUntaggedNotes,
+  createAndAddTagToNote,
+  createAndSetNoteTopic,
   createTag,
   createTopic,
   deleteTags,
@@ -58,6 +60,11 @@ type OrganizationDeleteRequest = {
   ids: string[];
   intent: OrganizationDeleteIntent;
 };
+
+function organizationMutationError(error: unknown, fallback: string) {
+  const message = error instanceof Error ? error.message : String(error ?? "");
+  return message || fallback;
+}
 
 export function MainInboxApp() {
   const [filter, setFilter] = useState<NoteFilter>("all");
@@ -382,37 +389,63 @@ export function MainInboxApp() {
   }
 
   async function handleAddTag(note: Note, tagId: string) {
-    await addTagToNote(note.id, tagId);
-    flashToast("标签已更新");
-    await refreshAfterNoteMutation(note.id);
+    try {
+      await addTagToNote(note.id, tagId);
+      flashToast("标签已更新");
+      await refreshAfterNoteMutation(note.id);
+      return true;
+    } catch (error) {
+      flashToast(organizationMutationError(error, "添加标签失败了，再试一次吧。"));
+      return false;
+    }
   }
 
   async function handleRemoveTag(note: Note, tagId: string) {
-    await removeTagFromNote(note.id, tagId);
-    flashToast("标签已更新");
-    await refreshAfterNoteMutation(note.id);
+    try {
+      await removeTagFromNote(note.id, tagId);
+      flashToast("标签已更新");
+      await refreshAfterNoteMutation(note.id);
+      return true;
+    } catch (error) {
+      flashToast(organizationMutationError(error, "移除标签失败了，再试一次吧。"));
+      return false;
+    }
   }
 
   async function handleCreateAndAddTag(note: Note, name: string) {
-    const existing = tags.find((tag) => normalizeOrganizationName(tag.name) === normalizeOrganizationName(name));
-    const tag = existing ?? await createTag(name);
-    await addTagToNote(note.id, tag.id);
-    flashToast(existing ? "已添加已有标签" : "标签已创建");
-    await refreshAfterNoteMutation(note.id);
+    try {
+      await createAndAddTagToNote(note.id, name);
+      flashToast("标签已创建并添加");
+      await refreshAfterNoteMutation(note.id);
+      return true;
+    } catch (error) {
+      flashToast(organizationMutationError(error, "创建标签失败了，再试一次吧。"));
+      return false;
+    }
   }
 
   async function handleSetTopic(note: Note, topicId: string | null) {
-    await setNoteTopic(note.id, topicId);
-    flashToast("主题已更新");
-    await refreshAfterNoteMutation(note.id);
+    try {
+      await setNoteTopic(note.id, topicId);
+      flashToast("主题已更新");
+      await refreshAfterNoteMutation(note.id);
+      return true;
+    } catch (error) {
+      flashToast(organizationMutationError(error, "设置主题失败了，再试一次吧。"));
+      return false;
+    }
   }
 
   async function handleCreateAndSetTopic(note: Note, name: string) {
-    const existing = topics.find((topic) => normalizeOrganizationName(topic.name) === normalizeOrganizationName(name));
-    const topic = existing ?? await createTopic(name);
-    await setNoteTopic(note.id, topic.id);
-    flashToast(existing ? "已使用已有主题" : "主题已创建");
-    await refreshAfterNoteMutation(note.id);
+    try {
+      await createAndSetNoteTopic(note.id, name);
+      flashToast("主题已创建并设置");
+      await refreshAfterNoteMutation(note.id);
+      return true;
+    } catch (error) {
+      flashToast(organizationMutationError(error, "创建主题失败了，再试一次吧。"));
+      return false;
+    }
   }
 
   async function handleCreateOrganizationItem(kind: "tags" | "topics", name: string) {
@@ -539,11 +572,11 @@ export function MainInboxApp() {
           onSelectItem: setSelectedTagId,
           onManage: () => setManagementKind("tags"),
           onSelectNote: setSelectedNote,
-          onAddTag: (note, tagId) => void handleAddTag(note, tagId),
-          onRemoveTag: (note, tagId) => void handleRemoveTag(note, tagId),
-          onCreateAndAddTag: (note, name) => void handleCreateAndAddTag(note, name),
-          onSetTopic: (note, topicId) => void handleSetTopic(note, topicId),
-          onCreateAndSetTopic: (note, name) => void handleCreateAndSetTopic(note, name),
+          onAddTag: handleAddTag,
+          onRemoveTag: handleRemoveTag,
+          onCreateAndAddTag: handleCreateAndAddTag,
+          onSetTopic: handleSetTopic,
+          onCreateAndSetTopic: handleCreateAndSetTopic,
         } : activeView === "topics" && !query.trim() ? {
           kind: "topics",
           query: topicQuery,
@@ -560,11 +593,11 @@ export function MainInboxApp() {
           onSelectItem: setSelectedTopicId,
           onManage: () => setManagementKind("topics"),
           onSelectNote: setSelectedNote,
-          onAddTag: (note, tagId) => void handleAddTag(note, tagId),
-          onRemoveTag: (note, tagId) => void handleRemoveTag(note, tagId),
-          onCreateAndAddTag: (note, name) => void handleCreateAndAddTag(note, name),
-          onSetTopic: (note, topicId) => void handleSetTopic(note, topicId),
-          onCreateAndSetTopic: (note, name) => void handleCreateAndSetTopic(note, name),
+          onAddTag: handleAddTag,
+          onRemoveTag: handleRemoveTag,
+          onCreateAndAddTag: handleCreateAndAddTag,
+          onSetTopic: handleSetTopic,
+          onCreateAndSetTopic: handleCreateAndSetTopic,
         } : null}
         onFilterChange={handleFilterChange}
         onOpenTagWorkbench={handleOpenTagWorkbench}
@@ -581,11 +614,11 @@ export function MainInboxApp() {
         tags={tags}
         topics={topics}
         onUpdateText={(note, rawText) => void handleUpdateText(note, rawText)}
-        onAddTag={(note, tagId) => void handleAddTag(note, tagId)}
-        onRemoveTag={(note, tagId) => void handleRemoveTag(note, tagId)}
-        onCreateAndAddTag={(note, name) => void handleCreateAndAddTag(note, name)}
-        onSetTopic={(note, topicId) => void handleSetTopic(note, topicId)}
-        onCreateAndSetTopic={(note, name) => void handleCreateAndSetTopic(note, name)}
+        onAddTag={handleAddTag}
+        onRemoveTag={handleRemoveTag}
+        onCreateAndAddTag={handleCreateAndAddTag}
+        onSetTopic={handleSetTopic}
+        onCreateAndSetTopic={handleCreateAndSetTopic}
       />
 
       <CaptureOverlay open={captureOpen} onClose={() => setCaptureOpen(false)} onSubmit={handleCreate} />

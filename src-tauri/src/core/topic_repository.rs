@@ -127,12 +127,39 @@ pub fn set_note_topic(
     topic_id: Option<&str>,
 ) -> Result<(), String> {
     let tx = conn.transaction().map_err(|error| error.to_string())?;
+    set_note_topic_in_transaction(&tx, note_id, topic_id)?;
+    tx.commit().map_err(|error| error.to_string())?;
+    Ok(())
+}
+
+pub fn create_and_set_note_topic(
+    conn: &mut Connection,
+    note_id: &str,
+    name: &str,
+) -> Result<Topic, String> {
+    let tx = conn.transaction().map_err(|error| error.to_string())?;
     ensure_note_can_be_organized(&tx, note_id)?;
+    let (_, normalized_name) = validate_topic_name(name)?;
+    let topic = match find_topic_by_normalized_name(&tx, &normalized_name)? {
+        Some(topic) => topic,
+        None => create_topic(&tx, name)?,
+    };
+    set_note_topic_in_transaction(&tx, note_id, Some(&topic.id))?;
+    tx.commit().map_err(|error| error.to_string())?;
+    Ok(topic)
+}
+
+fn set_note_topic_in_transaction(
+    conn: &Connection,
+    note_id: &str,
+    topic_id: Option<&str>,
+) -> Result<(), String> {
+    ensure_note_can_be_organized(conn, note_id)?;
     if let Some(topic_id) = topic_id {
-        ensure_topic_exists(&tx, topic_id)?;
+        ensure_topic_exists(conn, topic_id)?;
     }
 
-    let current_topic = tx
+    let current_topic = conn
         .query_row(
             "SELECT topic_id FROM notes WHERE id = ?1",
             params![note_id],
@@ -142,26 +169,23 @@ pub fn set_note_topic(
     let next_topic = topic_id.map(str::to_string);
 
     if current_topic == next_topic {
-        tx.commit().map_err(|error| error.to_string())?;
         return Ok(());
     }
 
     let now = Utc::now().to_rfc3339();
-    tx.execute(
+    conn.execute(
         "UPDATE notes SET topic_id = ?2, updated_at = ?3 WHERE id = ?1",
         params![note_id, next_topic.as_deref(), now],
     )
     .map_err(|error| error.to_string())?;
 
     if let Some(topic_id) = current_topic.as_deref() {
-        touch_topic(&tx, topic_id, &now)?;
+        touch_topic(conn, topic_id, &now)?;
     }
     if let Some(topic_id) = next_topic.as_deref() {
-        touch_topic(&tx, topic_id, &now)?;
+        touch_topic(conn, topic_id, &now)?;
     }
-    note_repository::refresh_note_fts(&tx, note_id)?;
-
-    tx.commit().map_err(|error| error.to_string())?;
+    note_repository::refresh_note_fts(conn, note_id)?;
     Ok(())
 }
 
@@ -246,6 +270,19 @@ fn ensure_normalized_name_available(
     }
 
     Ok(())
+}
+
+fn find_topic_by_normalized_name(
+    conn: &Connection,
+    normalized_name: &str,
+) -> Result<Option<Topic>, String> {
+    conn.query_row(
+        "SELECT id, name, created_at, updated_at FROM topics WHERE normalized_name = ?1",
+        params![normalized_name],
+        map_topic,
+    )
+    .optional()
+    .map_err(|error| error.to_string())
 }
 
 fn ensure_topic_exists(conn: &Connection, topic_id: &str) -> Result<(), String> {
@@ -413,6 +450,36 @@ mod tests {
         assert_eq!(related.len(), 1);
         assert_eq!(topics[0].note_count, 1);
         assert_eq!(count_unclassified_notes(&conn).unwrap(), 0);
+    }
+
+    #[test]
+    fn create_and_set_note_topic_creates_or_reuses_one_topic_atomically() {
+        let mut conn = setup();
+        let first_note = create_one(&mut conn, "第一张纸条");
+        let second_note = create_one(&mut conn, "第二张纸条");
+
+        let created = create_and_set_note_topic(&mut conn, &first_note.id, "AI 灵感").unwrap();
+        let reused = create_and_set_note_topic(&mut conn, &second_note.id, "ai灵感").unwrap();
+
+        assert_eq!(created.id, reused.id);
+        assert_eq!(list_topics(&conn).unwrap().len(), 1);
+        assert_eq!(list_notes_by_topic(&conn, &created.id).unwrap().len(), 2);
+    }
+
+    #[test]
+    fn create_and_set_note_topic_does_not_leave_a_topic_for_a_deleted_note() {
+        let mut conn = setup();
+        let note = create_one(&mut conn, "回收站纸条");
+        delete_note(&conn, &note.id).unwrap();
+
+        assert_eq!(
+            create_and_set_note_topic(&mut conn, &note.id, "不会残留").unwrap_err(),
+            "请先恢复纸条，再整理标签和主题。"
+        );
+        assert!(list_topics(&conn)
+            .unwrap()
+            .iter()
+            .all(|topic| topic.name != "不会残留"));
     }
 
     #[test]

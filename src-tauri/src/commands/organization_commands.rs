@@ -2,15 +2,16 @@ use crate::commands::note_commands::emit_notes_changed;
 use crate::core::note_repository::Note;
 use crate::core::tag_repository::{
     add_tag_to_note as repo_add_tag_to_note, count_untagged_notes as repo_count_untagged_notes,
-    create_tag as repo_create_tag, delete_tags as repo_delete_tags,
-    list_notes_by_tag as repo_list_notes_by_tag, list_tags as repo_list_tags,
-    list_untagged_notes as repo_list_untagged_notes,
+    create_and_add_tag_to_note as repo_create_and_add_tag_to_note, create_tag as repo_create_tag,
+    delete_tags as repo_delete_tags, list_notes_by_tag as repo_list_notes_by_tag,
+    list_tags as repo_list_tags, list_untagged_notes as repo_list_untagged_notes,
     remove_tag_from_note as repo_remove_tag_from_note, rename_tag as repo_rename_tag, Tag,
     TagWithCount,
 };
 use crate::core::topic_repository::{
     clear_note_topic as repo_clear_note_topic,
-    count_unclassified_notes as repo_count_unclassified_notes, create_topic as repo_create_topic,
+    count_unclassified_notes as repo_count_unclassified_notes,
+    create_and_set_note_topic as repo_create_and_set_note_topic, create_topic as repo_create_topic,
     delete_topics as repo_delete_topics, list_notes_by_topic as repo_list_notes_by_topic,
     list_topics as repo_list_topics, list_unclassified_notes as repo_list_unclassified_notes,
     rename_topic as repo_rename_topic, set_note_topic as repo_set_note_topic, Topic,
@@ -50,6 +51,13 @@ pub struct IdsInput {
 pub struct NoteTagInput {
     pub note_id: String,
     pub tag_id: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NoteNameInput {
+    pub note_id: String,
+    pub name: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -119,6 +127,20 @@ pub fn add_tag_to_note(
     }
     emit_notes_changed(&app);
     Ok(())
+}
+
+#[tauri::command]
+pub fn create_and_add_tag_to_note(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    input: NoteNameInput,
+) -> Result<Tag, String> {
+    let tag = {
+        let mut conn = state.conn.lock().map_err(|error| error.to_string())?;
+        repo_create_and_add_tag_to_note(&mut conn, &input.note_id, &input.name)?
+    };
+    emit_notes_changed(&app);
+    Ok(tag)
 }
 
 #[tauri::command]
@@ -213,6 +235,20 @@ pub fn set_note_topic(
     }
     emit_notes_changed(&app);
     Ok(())
+}
+
+#[tauri::command]
+pub fn create_and_set_note_topic(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    input: NoteNameInput,
+) -> Result<Topic, String> {
+    let topic = {
+        let mut conn = state.conn.lock().map_err(|error| error.to_string())?;
+        repo_create_and_set_note_topic(&mut conn, &input.note_id, &input.name)?
+    };
+    emit_notes_changed(&app);
+    Ok(topic)
 }
 
 #[tauri::command]

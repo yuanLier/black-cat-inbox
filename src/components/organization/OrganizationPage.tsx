@@ -27,11 +27,11 @@ export type OrganizationPageProps = {
   onSelectItem: (id: string | null) => void;
   onManage: () => void;
   onSelectNote: (note: Note) => void;
-  onAddTag: (note: Note, tagId: string) => void;
-  onRemoveTag: (note: Note, tagId: string) => void;
-  onCreateAndAddTag: (note: Note, name: string) => void;
-  onSetTopic: (note: Note, topicId: string | null) => void;
-  onCreateAndSetTopic: (note: Note, name: string) => void;
+  onAddTag: (note: Note, tagId: string) => Promise<boolean>;
+  onRemoveTag: (note: Note, tagId: string) => Promise<boolean>;
+  onCreateAndAddTag: (note: Note, name: string) => Promise<boolean>;
+  onSetTopic: (note: Note, topicId: string | null) => Promise<boolean>;
+  onCreateAndSetTopic: (note: Note, name: string) => Promise<boolean>;
 };
 
 const COPY = {
@@ -302,11 +302,11 @@ type CatOrganizeDockProps = {
   note: Note | null;
   tags: TagWithCount[];
   topics: TopicWithCount[];
-  onAddTag: (note: Note, tagId: string) => void;
-  onRemoveTag: (note: Note, tagId: string) => void;
-  onCreateAndAddTag: (note: Note, name: string) => void;
-  onSetTopic: (note: Note, topicId: string | null) => void;
-  onCreateAndSetTopic: (note: Note, name: string) => void;
+  onAddTag: (note: Note, tagId: string) => Promise<boolean>;
+  onRemoveTag: (note: Note, tagId: string) => Promise<boolean>;
+  onCreateAndAddTag: (note: Note, name: string) => Promise<boolean>;
+  onSetTopic: (note: Note, topicId: string | null) => Promise<boolean>;
+  onCreateAndSetTopic: (note: Note, name: string) => Promise<boolean>;
 };
 
 export function CatOrganizeDock({
@@ -345,13 +345,14 @@ export function CatOrganizeDock({
 type TopicPickerPopoverProps = {
   note: Note;
   topics: TopicWithCount[];
-  onSetTopic: (note: Note, topicId: string | null) => void;
-  onCreateAndSetTopic: (note: Note, name: string) => void;
+  onSetTopic: (note: Note, topicId: string | null) => Promise<boolean>;
+  onCreateAndSetTopic: (note: Note, name: string) => Promise<boolean>;
 };
 
 export function TopicPickerPopover({ note, topics, onSetTopic, onCreateAndSetTopic }: TopicPickerPopoverProps) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
+  const [busy, setBusy] = useState(false);
   const { anchorRef, popoverStyle } = useDockPopoverPosition(open, { alignOffset: 0, width: 244 });
   const popoverRef = useRef<HTMLDivElement | null>(null);
   const cleanQuery = query.trim();
@@ -363,28 +364,40 @@ export function TopicPickerPopover({ note, topics, onSetTopic, onCreateAndSetTop
   }, [normalizedQuery, topics]);
   const canCreate = Boolean(cleanQuery) && !topics.some((topic) => normalizeOrganizationName(topic.name) === normalizedQuery) && normalizeOrganizationName("未归类") !== normalizedQuery;
   const closePopover = () => {
+    if (busy) return;
     setQuery("");
     setOpen(false);
   };
 
   useDismissableDockPopover(open, closePopover, anchorRef, popoverRef);
 
-  function createTopic() {
-    if (!canCreate) return;
-    onCreateAndSetTopic(note, cleanQuery);
-    closePopover();
+  async function createTopic() {
+    if (!canCreate || busy) return;
+    setBusy(true);
+    const succeeded = await onCreateAndSetTopic(note, cleanQuery);
+    setBusy(false);
+    if (succeeded) {
+      setQuery("");
+      setOpen(false);
+    }
   }
 
-  function selectTopic(topicId: string | null) {
-    onSetTopic(note, topicId);
-    closePopover();
+  async function selectTopic(topicId: string | null) {
+    if (busy) return;
+    setBusy(true);
+    const succeeded = await onSetTopic(note, topicId);
+    setBusy(false);
+    if (succeeded) {
+      setQuery("");
+      setOpen(false);
+    }
   }
 
   return (
     <div className="dock-org-row">
       <span className="dock-org-label">主题</span>
       <div className="dock-picker-wrap">
-        <button ref={anchorRef} className="dock-topic-chip" type="button" aria-expanded={open} aria-label="选择主题" onClick={() => setOpen((current) => !current)}>
+        <button ref={anchorRef} className="dock-topic-chip" type="button" aria-expanded={open} aria-label="选择主题" disabled={busy} onClick={() => setOpen((current) => !current)}>
           {note.topic?.name ?? "未归类"}
           <span aria-hidden="true">⌄</span>
         </button>
@@ -395,23 +408,24 @@ export function TopicPickerPopover({ note, topics, onSetTopic, onCreateAndSetTop
               aria-label="搜索或输入主题名"
               placeholder="搜索或输入主题名"
               value={query}
+              disabled={busy}
               onChange={(event) => setQuery(event.target.value)}
               onKeyDown={(event) => {
-                if (event.key === "Enter" && canCreate) createTopic();
+                if (event.key === "Enter" && canCreate) void createTopic();
               }}
             />
             <div className="dock-popover-list">
               {visibleTopics.map((topic) => {
                 const selected = (note.topic?.id ?? "") === topic.id;
                 return (
-                  <button key={topic.id || "unclassified"} className="dock-popover-row" type="button" data-active={selected} onClick={() => selectTopic(topic.id || null)}>
+                  <button key={topic.id || "unclassified"} className="dock-popover-row" type="button" disabled={busy} data-active={selected} onClick={() => void selectTopic(topic.id || null)}>
                     <span>{topic.name}</span>
                     {selected ? <span className="dock-popover-status">当前</span> : null}
                   </button>
                 );
               })}
               {canCreate ? (
-                <button className="dock-popover-row dock-create-row" type="button" onClick={createTopic}>
+                <button className="dock-popover-row dock-create-row" type="button" disabled={busy} onClick={() => void createTopic()}>
                   + 创建主题「{cleanQuery}」
                 </button>
               ) : null}
@@ -427,14 +441,15 @@ export function TopicPickerPopover({ note, topics, onSetTopic, onCreateAndSetTop
 type TagPickerPopoverProps = {
   note: Note;
   tags: TagWithCount[];
-  onAddTag: (note: Note, tagId: string) => void;
-  onRemoveTag: (note: Note, tagId: string) => void;
-  onCreateAndAddTag: (note: Note, name: string) => void;
+  onAddTag: (note: Note, tagId: string) => Promise<boolean>;
+  onRemoveTag: (note: Note, tagId: string) => Promise<boolean>;
+  onCreateAndAddTag: (note: Note, name: string) => Promise<boolean>;
 };
 
 export function TagPickerPopover({ note, tags, onAddTag, onRemoveTag, onCreateAndAddTag }: TagPickerPopoverProps) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
+  const [busy, setBusy] = useState(false);
   const { anchorRef, popoverStyle } = useDockPopoverPosition(open, { alignOffset: -84, width: 260 });
   const popoverRef = useRef<HTMLDivElement | null>(null);
   const currentTagIds = useMemo(() => new Set((note.tags ?? []).map((tag) => tag.id)), [note.tags]);
@@ -447,21 +462,33 @@ export function TagPickerPopover({ note, tags, onAddTag, onRemoveTag, onCreateAn
   }, [normalizedQuery, tags]);
   const canCreate = Boolean(cleanQuery) && !atLimit && !tags.some((tag) => normalizeOrganizationName(tag.name) === normalizedQuery);
   const closePopover = () => {
+    if (busy) return;
     setQuery("");
     setOpen(false);
   };
 
   useDismissableDockPopover(open, closePopover, anchorRef, popoverRef);
 
-  function createTag() {
-    if (!canCreate) return;
-    onCreateAndAddTag(note, cleanQuery);
-    closePopover();
+  async function createTag() {
+    if (!canCreate || busy) return;
+    setBusy(true);
+    const succeeded = await onCreateAndAddTag(note, cleanQuery);
+    setBusy(false);
+    if (succeeded) {
+      setQuery("");
+      setOpen(false);
+    }
   }
 
-  function addTag(tagId: string) {
-    onAddTag(note, tagId);
-    closePopover();
+  async function addTag(tagId: string) {
+    if (busy) return;
+    setBusy(true);
+    const succeeded = await onAddTag(note, tagId);
+    setBusy(false);
+    if (succeeded) {
+      setQuery("");
+      setOpen(false);
+    }
   }
 
   return (
@@ -472,14 +499,14 @@ export function TagPickerPopover({ note, tags, onAddTag, onRemoveTag, onCreateAn
           {(note.tags ?? []).length ? (note.tags ?? []).map((tag) => (
             <span className="dock-chip" key={tag.id}>
               {tag.name}
-              <button type="button" aria-label={`移除标签 ${tag.name}`} onClick={() => onRemoveTag(note, tag.id)}>×</button>
+              <button type="button" aria-label={`移除标签 ${tag.name}`} onClick={() => void onRemoveTag(note, tag.id)}>×</button>
             </span>
           )) : <span className="dock-empty-chip">未打标</span>}
           {atLimit ? (
             <span className="dock-limit-chip">最多 6 个标签</span>
           ) : (
             <div className="dock-picker-wrap">
-              <button ref={anchorRef} className="dock-add-tag" type="button" aria-expanded={open} onClick={() => setOpen((current) => !current)}>
+              <button ref={anchorRef} className="dock-add-tag" type="button" aria-expanded={open} disabled={busy} onClick={() => setOpen((current) => !current)}>
                 + 添加标签
               </button>
               {open ? createPortal((
@@ -489,23 +516,24 @@ export function TagPickerPopover({ note, tags, onAddTag, onRemoveTag, onCreateAn
                     aria-label="搜索或输入标签名"
                     placeholder="搜索或输入标签名"
                     value={query}
+                    disabled={busy}
                     onChange={(event) => setQuery(event.target.value)}
                     onKeyDown={(event) => {
-                      if (event.key === "Enter" && canCreate) createTag();
+                      if (event.key === "Enter" && canCreate) void createTag();
                     }}
                   />
                   <div className="dock-popover-list">
                     {visibleTags.map((tag) => {
                       const added = currentTagIds.has(tag.id);
                       return (
-                        <button key={tag.id} className="dock-popover-row" type="button" disabled={added} onClick={() => addTag(tag.id)}>
+                        <button key={tag.id} className="dock-popover-row" type="button" disabled={added || busy} onClick={() => void addTag(tag.id)}>
                           <span>{tag.name}</span>
                           <span className="dock-popover-status">{added ? "已添加" : `${tag.noteCount} 张`}</span>
                         </button>
                       );
                     })}
                     {canCreate ? (
-                      <button className="dock-popover-row dock-create-row" type="button" onClick={createTag}>
+                      <button className="dock-popover-row dock-create-row" type="button" disabled={busy} onClick={() => void createTag()}>
                         + 创建标签「{cleanQuery}」
                       </button>
                     ) : null}

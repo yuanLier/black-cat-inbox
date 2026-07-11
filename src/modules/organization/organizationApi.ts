@@ -37,6 +37,10 @@ export function addTagToNote(noteId: string, tagId: string): Promise<void> {
   return invoke<void>("add_tag_to_note", { input: { noteId, tagId } });
 }
 
+export function createAndAddTagToNote(noteId: string, name: string): Promise<Tag> {
+  return invoke<Tag>("create_and_add_tag_to_note", { input: { noteId, name } });
+}
+
 export function removeTagFromNote(noteId: string, tagId: string): Promise<void> {
   return invoke<void>("remove_tag_from_note", { input: { noteId, tagId } });
 }
@@ -71,6 +75,10 @@ export function deleteTopics(ids: string[]): Promise<number> {
 
 export function setNoteTopic(noteId: string, topicId: string | null): Promise<void> {
   return invoke<void>("set_note_topic", { input: { noteId, topicId } });
+}
+
+export function createAndSetNoteTopic(noteId: string, name: string): Promise<Topic> {
+  return invoke<Topic>("create_and_set_note_topic", { input: { noteId, name } });
 }
 
 export function clearNoteTopic(noteId: string): Promise<void> {

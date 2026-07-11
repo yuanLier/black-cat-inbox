@@ -44,11 +44,11 @@ function renderPage(overrides: Partial<OrganizationPageProps> = {}) {
     onSelectItem: vi.fn(),
     onManage: vi.fn(),
     onSelectNote: vi.fn(),
-    onAddTag: vi.fn(),
-    onRemoveTag: vi.fn(),
-    onCreateAndAddTag: vi.fn(),
-    onSetTopic: vi.fn(),
-    onCreateAndSetTopic: vi.fn(),
+    onAddTag: vi.fn().mockResolvedValue(true),
+    onRemoveTag: vi.fn().mockResolvedValue(true),
+    onCreateAndAddTag: vi.fn().mockResolvedValue(true),
+    onSetTopic: vi.fn().mockResolvedValue(true),
+    onCreateAndSetTopic: vi.fn().mockResolvedValue(true),
     ...overrides,
   };
 
@@ -111,11 +111,11 @@ describe("OrganizationPage", () => {
   });
 
   it("uses compact topic and tag popovers from the cat dock", async () => {
-    const onSetTopic = vi.fn();
-    const onAddTag = vi.fn();
+    const onSetTopic = vi.fn().mockResolvedValue(true);
+    const onAddTag = vi.fn().mockResolvedValue(true);
     const onRemoveTag = vi.fn();
-    const onCreateAndSetTopic = vi.fn();
-    const onCreateAndAddTag = vi.fn();
+    const onCreateAndSetTopic = vi.fn().mockResolvedValue(true);
+    const onCreateAndAddTag = vi.fn().mockResolvedValue(true);
     renderPage({ onSetTopic, onAddTag, onRemoveTag, onCreateAndSetTopic, onCreateAndAddTag });
 
     expect(screen.queryByLabelText("新主题名")).not.toBeInTheDocument();
@@ -171,7 +171,7 @@ describe("OrganizationPage", () => {
   });
 
   it("adds only the selected existing tag from the dock tag search", async () => {
-    const onAddTag = vi.fn();
+    const onAddTag = vi.fn().mockResolvedValue(true);
     const onCreateAndAddTag = vi.fn();
     renderPage({
       onAddTag,
@@ -190,6 +190,21 @@ describe("OrganizationPage", () => {
     expect(onAddTag).toHaveBeenCalledOnce();
     expect(onAddTag).toHaveBeenCalledWith(note, "tag-test");
     expect(onCreateAndAddTag).not.toHaveBeenCalled();
+  });
+
+  it("keeps a picker open when the mutation fails and closes it after success", async () => {
+    const onAddTag = vi.fn()
+      .mockResolvedValueOnce(false)
+      .mockResolvedValueOnce(true);
+    renderPage({ onAddTag });
+
+    await userEvent.click(screen.getByRole("button", { name: "+ 添加标签" }));
+    await userEvent.click(within(screen.getByRole("dialog", { name: "添加标签" })).getByRole("button", { name: "脚本 1 张" }));
+    expect(screen.getByRole("dialog", { name: "添加标签" })).toBeInTheDocument();
+
+    await userEvent.click(within(screen.getByRole("dialog", { name: "添加标签" })).getByRole("button", { name: "脚本 1 张" }));
+    expect(screen.queryByRole("dialog", { name: "添加标签" })).not.toBeInTheDocument();
+    expect(onAddTag).toHaveBeenCalledTimes(2);
   });
 
   it("does not synthesize selected tag context into stale note data", () => {
