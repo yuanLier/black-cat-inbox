@@ -5,8 +5,8 @@ English | [中文](README.md)
 A desktop-pet-shaped local inbox. Capture fleeting ideas and ask the cat
 to find them later — no account, no cloud sync, just a cat on your desktop.
 
-![V0](https://img.shields.io/badge/version-0.1.0-teal)
-![tests](https://img.shields.io/badge/tests-115%20passed-brightgreen)
+![V1-A](https://img.shields.io/badge/version-0.2.0%20(V1--A)-teal)
+![tests](https://img.shields.io/badge/tests-207%20passed-brightgreen)
 ![macOS](https://img.shields.io/badge/platform-macOS%20first-lightgrey)
 
 ## Features
@@ -16,6 +16,11 @@ to find them later — no account, no cloud sync, just a cat on your desktop.
 - **Ask the cat** — type what you remember and the cat finds matching notes
 - **Inbox** — browse, favorite, soft-delete, and restore notes in a
   three-column layout
+- **Manual organization** — assign one topic and up to six tags to each note
+- **Organization workbenches** — browse by topic or tag and organize the
+  selected note from the cat-shaped dock
+- **Editing and organization search** — edit raw text and find notes by raw
+  text, topic names, or tag names
 - **Global shortcuts** — `Cmd+Shift+I` to capture, `Cmd+Shift+K` to search
   from any application
 - **Dock menu** — right-click the Dock icon to wake a hidden cat
@@ -33,7 +38,7 @@ primarily supports macOS.
 ```bash
 npm run dev       # browser-only fallback for UI debugging
 npm run check     # tsc + vite build + cargo check
-npm run test:all  # vitest + cargo test (115 tests)
+npm run test:all  # 123 Vitest tests + 84 Rust tests
 ```
 
 ## Tech Stack
@@ -59,16 +64,21 @@ replicate with standard window APIs.
 - **Windows / Linux**: The app runs but the pet behaves as a regular
   transparent window (no cross-app floating or cross-Space following)
 
-## V0 Scope
+## V1-A Scope
 
-What V0 does:
+What V1-A does:
 - Capture notes, browse with filters (all/today/week/favorites/trash),
   full-text search
 - Favorite, soft-delete, restore, and permanent trash cleanup
+- Edit raw note text; search raw text, topic names, and tag names
+- Create, rename, and delete topics and tags manually
+- Assign one topic and up to six tags per note; unclassified and untagged
+  notes remain valid
+- Use dedicated topic/tag workbenches and the cat organization dock
 - Desktop pet with drag, bubble, and context menu
 - Global shortcuts and Dock menu integration
 
-What V0 intentionally leaves out:
+What V1-A intentionally leaves out:
 - AI summaries, auto-tagging, and auto-classification
 - Semantic search, RAG, and embeddings
 - Cloud sync and multi-device support

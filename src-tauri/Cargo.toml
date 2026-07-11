@@ -1,6 +1,6 @@
 [package]
 name = "black-cat-inbox"
-version = "0.1.0"
+version = "0.2.0"
 description = "黑猫纸条箱"
 authors = ["Black Cat Inbox"]
 edition = "2021"
