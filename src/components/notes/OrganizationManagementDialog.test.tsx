@@ -56,7 +56,7 @@ describe("OrganizationManagementDialog", () => {
     await userEvent.click(screen.getByLabelText("选择标签 读书"));
     await userEvent.click(screen.getByRole("button", { name: "删除标签" }));
 
-    expect(onDelete).toHaveBeenCalledWith(["tag-video", "tag-book"]);
+    expect(onDelete).toHaveBeenCalledWith(["tag-video", "tag-book"], "items");
   });
 
   it("keeps the selection controls in the dialog flow before the scroll list", async () => {
@@ -125,10 +125,10 @@ describe("OrganizationManagementDialog", () => {
     expect(screen.getByRole("button", { name: "空标签 1" })).toBeInTheDocument();
     expect(screen.queryByText("发现 1 个空标签")).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "删除标签 视频" }));
-    expect(onDelete).toHaveBeenCalledWith(["tag-video"]);
+    expect(onDelete).toHaveBeenCalledWith(["tag-video"], "items");
 
     await userEvent.click(screen.getByRole("button", { name: "清理空标签" }));
-    expect(onDelete).toHaveBeenLastCalledWith(["tag-empty"]);
+    expect(onDelete).toHaveBeenLastCalledWith(["tag-empty"], "empty");
   });
 
   it("keeps filter state when the item list changes after deletion", async () => {

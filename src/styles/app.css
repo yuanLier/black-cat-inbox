@@ -1265,6 +1265,10 @@ h1, h2, h3, h4, p {
   gap: var(--space-3);
 }
 
+.organization-confirm-backdrop {
+  z-index: 40;
+}
+
 .management-dialog {
   width: min(620px, calc(100vw - 40px));
   max-height: min(660px, calc(100vh - 48px));

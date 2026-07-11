@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CaptureOverlay } from "../components/capture/CaptureOverlay";
+import { OrganizationDeleteConfirmDialog, type OrganizationDeleteIntent } from "../components/notes/OrganizationDeleteConfirmDialog";
 import { OrganizationManagementDialog } from "../components/notes/OrganizationManagementDialog";
 import { NotesLayout } from "../components/notes/NotesLayout";
 import { SearchOverlay } from "../components/search/SearchOverlay";
@@ -52,6 +53,12 @@ type RefreshListOptions = {
   keepMissingPreferred?: boolean;
 };
 
+type OrganizationDeleteRequest = {
+  kind: "tags" | "topics";
+  ids: string[];
+  intent: OrganizationDeleteIntent;
+};
+
 export function MainInboxApp() {
   const [filter, setFilter] = useState<NoteFilter>("all");
   const [activeView, setActiveView] = useState<MainView>("all");
@@ -73,6 +80,7 @@ export function MainInboxApp() {
   const [unclassifiedCount, setUnclassifiedCount] = useState(0);
   const [managementKind, setManagementKind] = useState<"tags" | "topics" | null>(null);
   const [managementBusy, setManagementBusy] = useState(false);
+  const [organizationDeleteRequest, setOrganizationDeleteRequest] = useState<OrganizationDeleteRequest | null>(null);
   const { counts, refreshCounts } = useNoteCounts();
   const { toast, flashToast } = useToast();
   const preferredNoteId = useRef<string | null>(null);
@@ -333,7 +341,23 @@ export function MainInboxApp() {
 
   function closeManagement() {
     if (managementBusy) return;
+    setOrganizationDeleteRequest(null);
     setManagementKind(null);
+  }
+
+  function requestOrganizationDelete(ids: string[], intent: OrganizationDeleteIntent) {
+    if (!managementKind || !ids.length) return;
+    setOrganizationDeleteRequest({ kind: managementKind, ids, intent });
+  }
+
+  function cancelOrganizationDelete() {
+    if (!managementBusy) setOrganizationDeleteRequest(null);
+  }
+
+  async function confirmOrganizationDelete() {
+    if (!organizationDeleteRequest || managementBusy) return;
+    const succeeded = await handleDeleteOrganizations(organizationDeleteRequest.kind, organizationDeleteRequest.ids);
+    if (succeeded) setOrganizationDeleteRequest(null);
   }
 
   function handleQueryChange(nextQuery: string) {
@@ -447,7 +471,7 @@ export function MainInboxApp() {
   }
 
   async function handleDeleteOrganizations(kind: "tags" | "topics", ids: string[]) {
-    if (!ids.length) return;
+    if (!ids.length) return false;
 
     setManagementBusy(true);
     try {
@@ -477,9 +501,11 @@ export function MainInboxApp() {
         }
       }
       await refreshOrganization();
+      return true;
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       flashToast(message || "删除失败了，再试一次吧。");
+      return false;
     } finally {
       setManagementBusy(false);
     }
@@ -571,7 +597,15 @@ export function MainInboxApp() {
         busy={managementBusy}
         onClose={closeManagement}
         onRename={(id, name) => managementKind && void handleRenameOrganization(managementKind, id, name)}
-        onDelete={(ids) => managementKind && void handleDeleteOrganizations(managementKind, ids)}
+        onDelete={requestOrganizationDelete}
+      />
+      <OrganizationDeleteConfirmDialog
+        open={organizationDeleteRequest !== null}
+        kind={organizationDeleteRequest?.kind ?? "tags"}
+        intent={organizationDeleteRequest?.intent ?? "items"}
+        busy={managementBusy}
+        onCancel={cancelOrganizationDelete}
+        onConfirm={() => void confirmOrganizationDelete()}
       />
       <SearchOverlay
         open={searchOpen}

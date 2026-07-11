@@ -709,10 +709,47 @@ describe("MainInboxApp", () => {
     await userEvent.click(await screen.findByLabelText("选择标签 视频"));
     await userEvent.click(screen.getByRole("button", { name: "删除标签" }));
 
+    expect(api.deleteTags).not.toHaveBeenCalled();
+    expect(screen.getByRole("dialog", { name: "标签删除确认" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "确认删除" }));
     await waitFor(() => expect(api.deleteTags).toHaveBeenCalledWith(["tag-video"]));
     await waitFor(() => expect(screen.getByText("selectedTag:untagged")).toBeInTheDocument());
     expect(screen.getByText("删除标签后的未打标纸条")).toBeInTheDocument();
     expect(screen.getByText("已删除1个标签")).toBeInTheDocument();
+  });
+
+  it("取消删除标签确认时不调用后端", async () => {
+    api.listTags.mockResolvedValue([
+      { id: "tag-video", name: "视频", createdAt: "2026-07-08T00:00:00Z", updatedAt: "2026-07-08T00:00:00Z", noteCount: 1 },
+    ]);
+    render(<App />);
+
+    await userEvent.click(screen.getByRole("button", { name: "打开标签工作台" }));
+    await userEvent.click(screen.getByRole("button", { name: "管理标签" }));
+    await userEvent.click(await screen.findByRole("button", { name: "删除标签 视频" }));
+    expect(screen.getByRole("dialog", { name: "标签删除确认" })).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "取消" }));
+
+    expect(api.deleteTags).not.toHaveBeenCalled();
+    expect(screen.queryByRole("dialog", { name: "标签删除确认" })).not.toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "标签管理弹窗" })).toBeInTheDocument();
+  });
+
+  it("删除标签失败时保留确认层并显示错误", async () => {
+    api.listTags.mockResolvedValue([
+      { id: "tag-video", name: "视频", createdAt: "2026-07-08T00:00:00Z", updatedAt: "2026-07-08T00:00:00Z", noteCount: 1 },
+    ]);
+    api.deleteTags.mockRejectedValue(new Error("database is locked"));
+    render(<App />);
+
+    await userEvent.click(screen.getByRole("button", { name: "打开标签工作台" }));
+    await userEvent.click(screen.getByRole("button", { name: "管理标签" }));
+    await userEvent.click(await screen.findByRole("button", { name: "删除标签 视频" }));
+    await userEvent.click(screen.getByRole("button", { name: "确认删除" }));
+
+    expect(await screen.findByText("database is locked")).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "标签删除确认" })).toBeInTheDocument();
   });
 
   it("在主题管理弹窗中重命名主题", async () => {
@@ -758,6 +795,9 @@ describe("MainInboxApp", () => {
     await userEvent.click(await screen.findByLabelText("选择主题 产品"));
     await userEvent.click(screen.getByRole("button", { name: "删除主题" }));
 
+    expect(api.deleteTopics).not.toHaveBeenCalled();
+    expect(screen.getByRole("dialog", { name: "主题删除确认" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "确认删除" }));
     await waitFor(() => expect(api.deleteTopics).toHaveBeenCalledWith(["topic-product"]));
     await waitFor(() => expect(screen.getByText("selectedTopic:unclassified")).toBeInTheDocument());
     expect(screen.getByText("删除主题后的未归类纸条")).toBeInTheDocument();

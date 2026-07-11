@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type { CSSProperties } from "react";
 import type { OrganizationItemWithCount } from "../../modules/organization/organizationApi";
+import type { OrganizationDeleteIntent } from "./OrganizationDeleteConfirmDialog";
 
 type OrganizationKind = "tags" | "topics";
 
@@ -11,7 +12,7 @@ type OrganizationManagementDialogProps = {
   busy: boolean;
   onClose: () => void;
   onRename: (id: string, name: string) => void;
-  onDelete: (ids: string[]) => void;
+  onDelete: (ids: string[], intent: OrganizationDeleteIntent) => void;
 };
 
 const KIND_COPY: Record<OrganizationKind, {
@@ -160,7 +161,7 @@ export function OrganizationManagementDialog({ open, kind, items, busy, onClose,
                   <button type="button" data-active={emptyOnly} onClick={() => setEmptyOnly(true)} disabled={busy}>{copy.emptyFilter} {emptyIds.length}</button>
                 </div>
                 <div className="management-filter-actions">
-                  <button className="management-clean-empty" type="button" onClick={() => onDelete(emptyIds)} disabled={busy || emptyIds.length === 0}>{copy.emptyAction}</button>
+                  <button className="management-clean-empty" type="button" onClick={() => onDelete(emptyIds, "empty")} disabled={busy || emptyIds.length === 0}>{copy.emptyAction}</button>
                   <button className="management-select-all" type="button" onClick={selectAll} disabled={busy || visibleItems.length === 0}>全选</button>
                 </div>
               </div>
@@ -170,7 +171,7 @@ export function OrganizationManagementDialog({ open, kind, items, busy, onClose,
               <div className="management-selectionbar">
                 <strong>已选择 {selectedIds.length} 个{copy.itemLabel}</strong>
                 <div>
-                  <button className="management-danger-outline" type="button" onClick={() => onDelete(selectedIds)} disabled={busy}>{busy ? "处理中…" : copy.deleteLabel}</button>
+                  <button className="management-danger-outline" type="button" onClick={() => onDelete(selectedIds, "items")} disabled={busy}>{busy ? "处理中…" : copy.deleteLabel}</button>
                   <button className="management-soft-button" type="button" onClick={clearSelection} disabled={busy}>取消</button>
                 </div>
               </div>
@@ -221,7 +222,7 @@ export function OrganizationManagementDialog({ open, kind, items, busy, onClose,
                         ) : (
                           <>
                             <button className="management-row-action" type="button" onClick={() => setEditingId(item.id)} disabled={busy} aria-label={`${copy.renamePrefix} ${item.name}`}>重命名</button>
-                            <button className="management-row-action danger" type="button" onClick={() => onDelete([item.id])} disabled={busy} aria-label={`${copy.deleteOnePrefix} ${item.name}`}>删除</button>
+                            <button className="management-row-action danger" type="button" onClick={() => onDelete([item.id], "items")} disabled={busy} aria-label={`${copy.deleteOnePrefix} ${item.name}`}>删除</button>
                           </>
                         )}
                       </div>
