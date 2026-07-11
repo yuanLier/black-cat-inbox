@@ -780,6 +780,43 @@ mod tests {
     }
 
     #[test]
+    fn list_paginates_one_thousand_notes_without_duplicates() {
+        let mut conn = setup();
+        for index in 0..1_000 {
+            create_one(&mut conn, &format!("规模回归纸条 {index}"));
+        }
+
+        let first_page = list_notes(
+            &conn,
+            ListNotesInput {
+                filter: None,
+                limit: Some(500),
+                offset: Some(0),
+            },
+        )
+        .unwrap();
+        let second_page = list_notes(
+            &conn,
+            ListNotesInput {
+                filter: None,
+                limit: Some(500),
+                offset: Some(500),
+            },
+        )
+        .unwrap();
+        let first_ids = first_page
+            .iter()
+            .map(|note| note.id.as_str())
+            .collect::<std::collections::HashSet<_>>();
+
+        assert_eq!(first_page.len(), 500);
+        assert_eq!(second_page.len(), 500);
+        assert!(second_page
+            .iter()
+            .all(|note| !first_ids.contains(note.id.as_str())));
+    }
+
+    #[test]
     fn favorite_filter_excludes_deleted() {
         let mut conn = setup();
         let note = create_one(&mut conn, "收藏并删除");

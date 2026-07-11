@@ -131,7 +131,7 @@ pub fn hide_pet_window(app: AppHandle) -> Result<(), String> {
             .get_webview_panel("pet")
             .map_err(|error| format!("{error:?}"))?;
         panel.hide();
-        return Ok(());
+        Ok(())
     }
 
     #[cfg(not(target_os = "macos"))]

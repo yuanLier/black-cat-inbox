@@ -236,7 +236,7 @@ pub(super) fn handle_focus_changed(window_label: &str, focused: bool) -> bool {
             }
             return false;
         }
-        return should_close_focused_pet_action();
+        should_close_focused_pet_action()
     }
     #[cfg(not(target_os = "macos"))]
     {

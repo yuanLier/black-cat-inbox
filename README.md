@@ -5,7 +5,7 @@
 一个桌宠形态的本地灵感纸条箱。想到东西就喂给猫猫，想找东西就问它——不需要账号，不需要云同步，桌面上只有一只猫。
 
 ![V1-A](https://img.shields.io/badge/version-0.2.0%20(V1--A)-teal)
-![tests](https://img.shields.io/badge/tests-207%20passed-brightgreen)
+![tests](https://img.shields.io/badge/tests-213%20passed-brightgreen)
 ![macOS](https://img.shields.io/badge/platform-macOS%20first-lightgrey)
 
 ## 功能
@@ -31,8 +31,9 @@ npm run tauri dev
 
 ```bash
 npm run dev       # 纯浏览器模式，仅用于 UI 调试
-npm run check     # tsc + vite build + cargo check
-npm run test:all  # vitest 123 项 + cargo test 84 项
+npm run check          # tsc + vite build + cargo check
+npm run check:quality  # check + rustfmt + clippy -D warnings
+npm run test:all       # vitest 125 项 + cargo test 88 项
 ```
 
 ## 技术栈

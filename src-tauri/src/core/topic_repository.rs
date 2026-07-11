@@ -574,13 +574,24 @@ mod tests {
     }
 
     #[test]
+    fn unclassified_workbench_handles_one_thousand_notes() {
+        let mut conn = setup();
+        for index in 0..1_000 {
+            create_one(&mut conn, &format!("未归类规模纸条 {index}"));
+        }
+
+        assert_eq!(count_unclassified_notes(&conn).unwrap(), 1_000);
+        assert_eq!(list_unclassified_notes(&conn).unwrap().len(), 1_000);
+    }
+
+    #[test]
     fn delete_topics_moves_notes_to_unclassified_without_deleting_notes() {
         let mut conn = setup();
         let note = create_one(&mut conn, "删除主题不删除纸条");
         let topic = create_topic(&conn, "视频").unwrap();
         set_note_topic(&mut conn, &note.id, Some(&topic.id)).unwrap();
 
-        let deleted = delete_topics(&mut conn, &[topic.id.clone()]).unwrap();
+        let deleted = delete_topics(&mut conn, std::slice::from_ref(&topic.id)).unwrap();
 
         assert_eq!(deleted, 1);
         assert!(get_note(&conn, &note.id).is_ok());

@@ -619,13 +619,24 @@ mod tests {
     }
 
     #[test]
+    fn untagged_workbench_handles_one_thousand_notes() {
+        let mut conn = setup();
+        for index in 0..1_000 {
+            create_one(&mut conn, &format!("未打标规模纸条 {index}"));
+        }
+
+        assert_eq!(count_untagged_notes(&conn).unwrap(), 1_000);
+        assert_eq!(list_untagged_notes(&conn).unwrap().len(), 1_000);
+    }
+
+    #[test]
     fn delete_tags_removes_relationships_without_deleting_notes() {
         let mut conn = setup();
         let note = create_one(&mut conn, "删除标签不删除纸条");
         let tag = create_tag(&conn, "视频").unwrap();
         add_tag_to_note(&mut conn, &note.id, &tag.id).unwrap();
 
-        let deleted = delete_tags(&mut conn, &[tag.id.clone()]).unwrap();
+        let deleted = delete_tags(&mut conn, std::slice::from_ref(&tag.id)).unwrap();
 
         assert_eq!(deleted, 1);
         assert!(note_repository::get_note(&conn, &note.id).is_ok());

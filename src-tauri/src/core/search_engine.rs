@@ -71,7 +71,7 @@ pub fn search_notes(
 
     let mut scored = seed_notes(conn, query, scope)?;
     add_fts_scores(conn, query, scope, &mut scored)?;
-    hydrate_scored_notes(conn, &mut scored)?;
+    hydrate_scored_notes(conn, query, &mut scored)?;
 
     let mut results = scored
         .into_values()
@@ -358,6 +358,7 @@ fn organization_match_score(name: &str, normalized_query: &str, query_lower: &st
 
 fn hydrate_scored_notes(
     conn: &Connection,
+    query: &str,
     scored: &mut HashMap<String, ScoredNote>,
 ) -> Result<(), String> {
     let mut notes = scored
@@ -365,8 +366,31 @@ fn hydrate_scored_notes(
         .map(|item| item.note.clone())
         .collect::<Vec<_>>();
     note_repository::hydrate_notes(conn, &mut notes)?;
+    let query_lower = query.to_lowercase();
+    let normalized_query = normalize_organization_name(query);
     for note in notes {
         if let Some(item) = scored.get_mut(&note.id) {
+            item.like_score =
+                item.like_score
+                    .max(if note.raw_text.to_lowercase().contains(&query_lower) {
+                        1.0
+                    } else {
+                        0.0
+                    });
+            item.topic_score = item.topic_score.max(
+                note.topic
+                    .as_ref()
+                    .map(|topic| {
+                        organization_match_score(&topic.name, &normalized_query, &query_lower)
+                    })
+                    .unwrap_or(0.0),
+            );
+            item.tag_score = item.tag_score.max(
+                note.tags
+                    .iter()
+                    .map(|tag| organization_match_score(&tag.name, &normalized_query, &query_lower))
+                    .fold(0.0, f64::max),
+            );
             item.note = note;
         }
     }
@@ -788,6 +812,46 @@ mod tests {
         .unwrap();
 
         assert_eq!(results.len(), 2);
+    }
+
+    #[test]
+    fn organization_search_keeps_the_correct_reason_beyond_the_recent_candidate_window() {
+        let mut conn = setup();
+        let old_note = create_note(
+            &mut conn,
+            CreateNoteInput {
+                raw_text: "很早以前记录的普通纸条".to_string(),
+                source: None,
+            },
+        )
+        .unwrap();
+        let tag = create_tag(&conn, "远期线索").unwrap();
+        add_tag_to_note(&mut conn, &old_note.id, &tag.id).unwrap();
+        for index in 0..1_000 {
+            create_note(
+                &mut conn,
+                CreateNoteInput {
+                    raw_text: format!("最近的普通纸条 {index}"),
+                    source: None,
+                },
+            )
+            .unwrap();
+        }
+
+        let results = search_notes(
+            &conn,
+            SearchNotesInput {
+                query: "远期线索".to_string(),
+                limit: None,
+                include_deleted: None,
+                scope: None,
+            },
+        )
+        .unwrap();
+
+        assert_eq!(results.len(), 1);
+        assert_eq!(results[0].note.id, old_note.id);
+        assert!(matches!(results[0].match_reason, MatchReason::TagHit));
     }
 
     #[test]

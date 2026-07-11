@@ -69,7 +69,6 @@ fn setup_dock_menu(app: &tauri::AppHandle) -> Result<(), String> {
 
 #[cfg(target_os = "macos")]
 fn install_dock_menu_on_main_thread() -> Result<(), String> {
-    use std::ffi::CStr;
     use tauri_nspanel::{
         objc2::{
             ffi,
@@ -86,12 +85,10 @@ fn install_dock_menu_on_main_thread() -> Result<(), String> {
     let delegate = application
         .delegate()
         .ok_or_else(|| "无法获取 Tauri AppDelegate。".to_string())?;
-    let delegate_object = delegate.as_ref() as *const _ as *const AnyObject;
+    let delegate_object = delegate.as_ref() as *const AnyObject;
     let delegate_class = unsafe { (*delegate_object).class() } as *const AnyClass as *mut AnyClass;
-    let dock_menu_types =
-        CStr::from_bytes_with_nul(b"@@:@\0").expect("valid Objective-C type encoding");
-    let wake_action_types =
-        CStr::from_bytes_with_nul(b"v@:@\0").expect("valid Objective-C type encoding");
+    let dock_menu_types = c"@@:@";
+    let wake_action_types = c"v@:@";
 
     unsafe {
         ffi::class_replaceMethod(

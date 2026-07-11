@@ -23,6 +23,8 @@ jobs:
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
 
       - name: Install dependencies
         run: npm ci
@@ -30,5 +32,5 @@ jobs:
       - name: Run tests
         run: npm run test:all
 
-      - name: Run checks
-        run: npm run check
+      - name: Run quality checks
+        run: npm run check:quality

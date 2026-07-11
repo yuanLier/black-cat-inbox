@@ -6,7 +6,7 @@ A desktop-pet-shaped local inbox. Capture fleeting ideas and ask the cat
 to find them later — no account, no cloud sync, just a cat on your desktop.
 
 ![V1-A](https://img.shields.io/badge/version-0.2.0%20(V1--A)-teal)
-![tests](https://img.shields.io/badge/tests-207%20passed-brightgreen)
+![tests](https://img.shields.io/badge/tests-213%20passed-brightgreen)
 ![macOS](https://img.shields.io/badge/platform-macOS%20first-lightgrey)
 
 ## Features
@@ -37,8 +37,9 @@ primarily supports macOS.
 
 ```bash
 npm run dev       # browser-only fallback for UI debugging
-npm run check     # tsc + vite build + cargo check
-npm run test:all  # 123 Vitest tests + 84 Rust tests
+npm run check          # tsc + vite build + cargo check
+npm run check:quality  # check + rustfmt + clippy -D warnings
+npm run test:all       # 125 Vitest tests + 88 Rust tests
 ```
 
 ## Tech Stack
